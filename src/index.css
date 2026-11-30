@@ -84,7 +84,8 @@ body {
   border: 3px solid #d7c9ae;
   border-radius: 18px;
   box-shadow: 0 10px 0 #0a0f1d, inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  padding: 0.35rem 0.4rem 0.4rem;
+  padding: 0.45rem 0.5rem 0.55rem;
+  overflow: visible;
 }
 
 .staff-stage {
@@ -93,9 +94,9 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  /* Hug the staff — no tall empty ivory */
   min-height: 0;
-  padding: 0.2rem 0.35rem 0.3rem;
+  padding: 0.35rem 0.4rem 0.45rem;
+  overflow: visible;
 }
 
 .staff-stage .staff-wrap {
@@ -103,11 +104,12 @@ body {
   justify-content: center;
   align-items: center;
   width: 100%;
+  overflow: visible;
 }
 
 .staff-stage .staff-meta {
   width: 100%;
-  padding-bottom: 0.15rem;
+  padding-bottom: 0.2rem;
 }
 
 .sr-only {
@@ -1033,22 +1035,22 @@ body {
   max-width: 10rem;
 }
 
-.staff-wrap,
-.staff-notation {
+.staff-wrap {
   width: 100%;
+  overflow: visible;
 }
 
 .staff-notation.staff-single,
 .staff-notation.staff-phrase {
   margin-inline: auto;
   display: block;
+  overflow: visible;
 }
 
 .staff-notation svg {
-  width: 100%;
-  height: auto;
   max-width: 100%;
   display: block;
+  overflow: visible;
 }
 
 /* Pitch meter overrides inside dark mic panel */

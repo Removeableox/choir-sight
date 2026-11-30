@@ -66,6 +66,7 @@ declare global {
       scoreLock: (opts?: DemoScoreLockOpts) => void
       /** Force the current single-note card to a named pitch (e.g. "D3"). */
       setCardPitch: (name: string) => void
+      setPart: (id: PartId) => void
       getState: () => {
         target: string
         detectedName: string | null
@@ -536,6 +537,9 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
         targetRef.current = pitch
         cardStartRef.current = performance.now()
         demoOverrideRef.current = null
+      },
+      setPart: (id: PartId) => {
+        setPartId(id)
       },
       getState: () => ({
         target: targetRef.current.name,

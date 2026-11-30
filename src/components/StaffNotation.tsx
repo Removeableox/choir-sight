@@ -8,6 +8,8 @@ export type NoteHighlight = 'none' | 'active' | 'locked' | 'miss'
 export const VF_LINE_SPACING = 10
 /** Five-line staff span in viewBox units (4 gaps). */
 export const VF_STAFF_SPAN = VF_LINE_SPACING * 4
+/** Ledger / clef room above & below the five-line staff (±2.5 spaces). */
+export const VF_LEDGER_ROOM = VF_LINE_SPACING * 2.5
 
 interface StaffNotationProps {
   pitches: Pitch[]
@@ -89,25 +91,22 @@ export function StaffNotation({
       const noteCount = Math.max(1, pitches.length)
       const cssW = staffCssWidth(availWidth, layout)
       const spacingPx = targetLineSpacing(availWidth)
-      // Render in viewBox units so CSS width ⇒ spacingPx between lines
       const scale = spacingPx / VF_LINE_SPACING
       const logicalW = Math.max(160, Math.round(cssW / scale))
-      // ~0.55 staff-height headroom above/below — enough for ledger lines,
-      // keeps card height ≤ ~2.6× the rendered five-line span.
-      const headroom = Math.round(VF_STAFF_SPAN * 0.55)
-      const staveY = headroom
-      const logicalH = headroom + VF_STAFF_SPAN + headroom
+
+      // Generous canvas first — clefs + stems + ledgers need room; we crop via getBBox after.
+      const staveY = Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 3) // ~55
+      const canvasH = staveY + VF_STAFF_SPAN + Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 4) // ~55+40+65
 
       host.innerHTML = ''
       host.style.maxWidth = '100%'
       host.style.marginLeft = 'auto'
       host.style.marginRight = 'auto'
       host.style.display = 'block'
+      host.style.overflow = 'visible'
 
       const renderer = new Renderer(host, Renderer.Backends.SVG)
-      // Draw in viewBox units; CSS scale is applied afterward (VexFlow resize
-      // may stomp container width, so we re-apply cssW in finalizeSvg).
-      renderer.resize(logicalW, logicalH)
+      renderer.resize(logicalW, canvasH)
       const context = renderer.getContext()
       context.setFont('Source Sans 3', 10)
 
@@ -123,6 +122,7 @@ export function StaffNotation({
       stave.setStyle({ strokeStyle: '#2a2a28', fillStyle: '#2a2a28' })
       stave.setContext(context).draw()
 
+      const drawnNotes: InstanceType<typeof StaveNote>[] = []
       if (pitches.length > 0) {
         const notes = pitches.map((p, i) => {
           const key = pitchToVexKey(p, clef, keyDef)
@@ -161,14 +161,70 @@ export function StaffNotation({
         voice.addTickables(notes)
         new Formatter().joinVoices([voice]).format([voice], noteArea)
         voice.draw(context, stave)
+        drawnNotes.push(...notes)
       }
 
-      // Expose metrics for Playwright assertions
+      // Real bounds from VexFlow + SVG getBBox (clefs, ledgers, stems, noteheads)
+      const pad = 10
+      let minX = 0
+      let minY = 0
+      let maxX = logicalW
+      let maxY = canvasH
+
+      const absorb = (bb: { getX(): number; getY(): number; getW(): number; getH(): number } | null | undefined) => {
+        if (!bb) return
+        minX = Math.min(minX, bb.getX())
+        minY = Math.min(minY, bb.getY())
+        maxX = Math.max(maxX, bb.getX() + bb.getW())
+        maxY = Math.max(maxY, bb.getY() + bb.getH())
+      }
+
+      try {
+        // Reset to stave first, then expand
+        const sb = stave.getBoundingBox?.()
+        if (sb) {
+          minX = sb.getX()
+          minY = sb.getY()
+          maxX = sb.getX() + sb.getW()
+          maxY = sb.getY() + sb.getH()
+        }
+        for (const n of drawnNotes) absorb(n.getBoundingBox?.())
+      } catch {
+        /* fall through to SVG bbox */
+      }
+
+      const svgEl = host.querySelector('svg')
+      if (svgEl) {
+        try {
+          const gb = svgEl.getBBox()
+          if (gb.width > 0 && gb.height > 0) {
+            minX = Math.min(minX, gb.x)
+            minY = Math.min(minY, gb.y)
+            maxX = Math.max(maxX, gb.x + gb.width)
+            maxY = Math.max(maxY, gb.y + gb.height)
+          }
+        } catch {
+          /* getBBox can throw if not in DOM */
+        }
+      }
+
+      // Ensure at least ±2.5 spaces around the five-line staff itself
+      const staffTop = staveY
+      const staffBot = staveY + VF_STAFF_SPAN
+      minY = Math.min(minY, staffTop - VF_LEDGER_ROOM)
+      maxY = Math.max(maxY, staffBot + VF_LEDGER_ROOM)
+
+      const vbX = minX - pad
+      const vbY = minY - pad
+      const vbW = Math.max(40, maxX - minX + pad * 2)
+      const vbH = Math.max(40, maxY - minY + pad * 2)
+
       host.dataset.lineSpacing = String(spacingPx)
       host.dataset.staffSpan = String(VF_STAFF_SPAN * scale)
       host.dataset.cssWidth = String(cssW)
+      host.dataset.viewBox = `${vbX} ${vbY} ${vbW} ${vbH}`
 
-      finalizeSvg(host, logicalW, logicalH, cssW)
+      finalizeSvg(host, vbX, vbY, vbW, vbH, cssW)
     })()
 
     return () => {
@@ -195,26 +251,30 @@ export function StaffNotation({
 }
 
 /**
- * Responsive SVG: keep a crisp viewBox, then stretch to cssWidth so
- * line spacing = VF_LINE_SPACING × (cssWidth / viewBoxWidth).
+ * Apply viewBox from measured content bounds, then CSS-scale to cssW so
+ * line spacing = VF_LINE_SPACING × (cssW / viewBoxWidth).
  */
 function finalizeSvg(
   host: HTMLDivElement,
-  drawWidth: number,
-  height: number,
+  vbX: number,
+  vbY: number,
+  vbW: number,
+  vbH: number,
   cssW: number,
 ): void {
   const svg = host.querySelector('svg')
   if (!svg) return
-  const cssH = Math.round(height * (cssW / drawWidth))
+  const cssH = Math.round(vbH * (cssW / vbW))
   host.style.width = `${cssW}px`
   host.style.height = `${cssH}px`
-  svg.setAttribute('viewBox', `0 0 ${drawWidth} ${height}`)
+  host.style.overflow = 'visible'
+  svg.setAttribute('viewBox', `${vbX} ${vbY} ${vbW} ${vbH}`)
   svg.removeAttribute('width')
   svg.removeAttribute('height')
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
   svg.style.width = `${cssW}px`
   svg.style.height = `${cssH}px`
+  svg.style.overflow = 'visible'
   svg.style.display = 'block'
   svg.style.maxWidth = '100%'
   svg.style.marginInline = 'auto'
