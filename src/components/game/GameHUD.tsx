@@ -137,6 +137,7 @@ export function GameHUD({
           onClick={onCyclePart}
           data-testid={`part-${partId}`}
           title="Cycle voice part"
+          aria-label={`Voice part ${VOICE_PARTS[partId].label}, cycle part`}
         >
           <span className="part-emblem">{VOICE_PARTS[partId].shortLabel}</span>
           <span className="part-name">{VOICE_PARTS[partId].label}</span>

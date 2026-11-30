@@ -86,6 +86,11 @@ export interface PlayerProgress {
   dailyCompletes: number
   unlockAll: boolean
   preferredPart: PartId
+  /** First-run welcome finished (Help can reopen it). */
+  onboardingComplete: boolean
+  /** Optional sung range (MIDI) used to narrow the note pool. */
+  userRangeMinMidi: number | null
+  userRangeMaxMidi: number | null
 }
 
 export interface ChoirRank {

@@ -10,7 +10,10 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "icons": "node scripts/generate-icons.mjs",
+    "capture:r9": "node scripts/capture-r9.mjs",
+    "test:e2e": "node scripts/capture-r9.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.84.0",

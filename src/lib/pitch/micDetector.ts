@@ -1,13 +1,23 @@
+import { classifyMicError, isMicApiSupported, isSecureMicContext } from '../mic/context'
 import { MidiMedianSmoother, RMS_NOISE_FLOOR } from './smoothing'
 import { detectPitchYin } from './yin'
 
-export type MicPermissionState = 'idle' | 'requesting' | 'granted' | 'denied' | 'error'
+export type MicPermissionState =
+  | 'idle'
+  | 'requesting'
+  | 'granted'
+  | 'denied'
+  | 'error'
+  | 'unsupported'
+  | 'insecure'
+  | 'no-device'
 
 export interface PitchSample {
   frequency: number | null
   midi: number | null
   probability: number
   timestamp: number
+  rms?: number
 }
 
 export interface MicDetector {
@@ -16,6 +26,8 @@ export interface MicDetector {
   getLatest: () => PitchSample
   getPermission: () => MicPermissionState
   getError: () => string | null
+  getRmsLevel: () => number
+  resumeAudio: () => Promise<void>
 }
 
 /**
@@ -36,11 +48,13 @@ export function createMicDetector(
   let raf = 0
   let permission: MicPermissionState = 'idle'
   let error: string | null = null
+  let latestRms = 0
   let latest: PitchSample = {
     frequency: null,
     midi: null,
     probability: 0,
     timestamp: 0,
+    rms: 0,
   }
 
   // Light EMA on top of median for needle calm
@@ -54,11 +68,18 @@ export function createMicDetector(
     let rms = 0
     for (let i = 0; i < buf.length; i++) rms += buf[i]! * buf[i]!
     rms = Math.sqrt(rms / buf.length)
+    latestRms = rms
 
     if (rms < rmsFloor) {
       smoother.reset()
       emaMidi = null
-      latest = { frequency: null, midi: null, probability: 0, timestamp: performance.now() }
+      latest = {
+        frequency: null,
+        midi: null,
+        probability: 0,
+        timestamp: performance.now(),
+        rms,
+      }
       onSample?.(latest)
       raf = requestAnimationFrame(tick)
       return
@@ -81,14 +102,15 @@ export function createMicDetector(
         midi: emaMidi,
         probability: result.probability,
         timestamp: performance.now(),
+        rms,
       }
     } else {
-      // Weak detection — don't reset immediately; let median decay via silence gate
       latest = {
         frequency: result.frequency,
         midi: emaMidi,
         probability: result.probability,
         timestamp: performance.now(),
+        rms,
       }
     }
 
@@ -101,6 +123,18 @@ export function createMicDetector(
       if (stream) return
       permission = 'requesting'
       error = null
+
+      if (!isSecureMicContext()) {
+        permission = 'insecure'
+        error = classifyMicError(new Error('insecure')).message
+        throw new Error(error)
+      }
+      if (!isMicApiSupported()) {
+        permission = 'unsupported'
+        error = classifyMicError(new Error('unsupported')).message
+        throw new Error(error)
+      }
+
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -110,6 +144,9 @@ export function createMicDetector(
           },
         })
         audioCtx = new AudioContext()
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume()
+        }
         analyser = audioCtx.createAnalyser()
         analyser.fftSize = 4096
         analyser.smoothingTimeConstant = 0
@@ -118,15 +155,20 @@ export function createMicDetector(
         permission = 'granted'
         raf = requestAnimationFrame(tick)
       } catch (e) {
-        permission = e instanceof DOMException && e.name === 'NotAllowedError' ? 'denied' : 'error'
-        error =
-          permission === 'denied'
-            ? 'Microphone access was denied. Enable it in your browser settings to practice with pitch detection.'
-            : e instanceof Error
-              ? e.message
-              : 'Could not access the microphone.'
+        const classified = classifyMicError(e)
+        if (classified.kind === 'denied') permission = 'denied'
+        else if (classified.kind === 'no-device') permission = 'no-device'
+        else if (classified.kind === 'unsupported') permission = 'unsupported'
+        else if (classified.kind === 'insecure') permission = 'insecure'
+        else permission = 'error'
+        error = classified.message
         stream = null
         throw e
+      }
+    },
+    async resumeAudio() {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        await audioCtx.resume()
       }
     },
     stop() {
@@ -142,9 +184,11 @@ export function createMicDetector(
       audioCtx = null
       smoother.reset()
       emaMidi = null
+      latestRms = 0
     },
     getLatest: () => latest,
     getPermission: () => permission,
     getError: () => error,
+    getRmsLevel: () => latestRms,
   }
 }

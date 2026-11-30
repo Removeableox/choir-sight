@@ -1,0 +1,103 @@
+import { X } from 'lucide-react'
+
+interface HelpModalProps {
+  onClose: () => void
+  onReplayOnboarding: () => void
+  onAbout?: () => void
+  tab?: 'help' | 'about'
+}
+
+export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpModalProps) {
+  const isAbout = tab === 'about'
+  return (
+    <div className="drawer-backdrop" data-testid={isAbout ? 'about-modal' : 'help-modal'}>
+      <aside className="drawer panel-game help-drawer" role="dialog" aria-label={isAbout ? 'About' : 'Help'}>
+        <div className="modal-head">
+          <h2>{isAbout ? 'About & privacy' : 'Help'}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close help">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="drawer-body help-body">
+          {!isAbout ? (
+            <>
+              <section>
+                <h3>Scoring</h3>
+                <p>
+                  Lock a note within ±35¢ for ~0.5s. Faster clean locks earn more XP. Hints mark the
+                  card Assisted. Skipping scores zero.
+                </p>
+              </section>
+              <section>
+                <h3>Stars</h3>
+                <p>
+                  Campaign and Daily runs award 0–3 stars from lock quality, speed, and octave slips.
+                  One star unlocks the next campaign level.
+                </p>
+              </section>
+              <section>
+                <h3>Combos</h3>
+                <p>
+                  Clean locks chain a combo multiplier. An octave slip or skip resets the combo.
+                </p>
+              </section>
+              <section>
+                <h3>Octave Guard</h3>
+                <p>
+                  The right pitch class in the wrong octave does not lock. Coaching tells you to raise
+                  or drop an octave — works for every voice part.
+                </p>
+              </section>
+              <section>
+                <h3>Daily runs</h3>
+                <p>
+                  Everyone gets the same 7-card seed each UTC day. Share your emoji grid and score
+                  with friends.
+                </p>
+              </section>
+              <section>
+                <h3>Choir mode</h3>
+                <p>
+                  The distractor plays the other three SATB parts while yours is muted. Headphones
+                  keep the playback out of your mic.
+                </p>
+              </section>
+              <button
+                type="button"
+                className="btn-game"
+                data-testid="replay-onboarding"
+                onClick={onReplayOnboarding}
+              >
+                Replay welcome
+              </button>
+            </>
+          ) : (
+            <>
+              <section>
+                <h3>Choir Sight</h3>
+                <p>
+                  A sight-singing practice game for choir singers — campaign levels, daily gauntlets,
+                  and free practice with live pitch detection.
+                </p>
+              </section>
+              <section>
+                <h3>Privacy</h3>
+                <p>
+                  Microphone audio is processed on your device only. Nothing is uploaded. Progress,
+                  trophies, and settings stay in this browser’s local storage until you reset them.
+                </p>
+              </section>
+              <section>
+                <h3>Install</h3>
+                <p>
+                  On supported browsers, use Add to Home Screen / Install for an offline-capable
+                  app icon when you open the hosted build.
+                </p>
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  )
+}

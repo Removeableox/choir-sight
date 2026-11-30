@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#121a33"/>
+      <stop offset="55%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#12354a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="72" y="90" width="1056" height="450" rx="28" fill="#f3eee4"/>
+  <g stroke="#1c1c1a" stroke-width="4" opacity="0.85">
+    <line x1="160" y1="220" x2="1040" y2="220"/>
+    <line x1="160" y1="260" x2="1040" y2="260"/>
+    <line x1="160" y1="300" x2="1040" y2="300"/>
+    <line x1="160" y1="340" x2="1040" y2="340"/>
+    <line x1="160" y1="380" x2="1040" y2="380"/>
+  </g>
+  <circle cx="560" cy="300" r="18" fill="#1c1c1a"/>
+  <circle cx="720" cy="260" r="18" fill="#1c1c1a"/>
+  <circle cx="880" cy="340" r="18" fill="#1c1c1a"/>
+  <text x="160" y="170" font-family="Georgia, serif" font-size="64" font-weight="700" fill="#1c1c1a">Choir Sight</text>
+  <text x="160" y="470" font-family="Nunito, sans-serif" font-size="36" fill="#3a4a78">Hold Your Part · SATB sight-singing</text>
+  <text x="160" y="520" font-family="Nunito, sans-serif" font-size="28" fill="#7a756c">On-device mic · Daily runs · Choir distractor</text>
+</svg>

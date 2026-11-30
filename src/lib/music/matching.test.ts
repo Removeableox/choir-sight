@@ -38,6 +38,23 @@ describe('octave-strict matching', () => {
     expect(result.coaching).toMatch(/too low/i)
   })
 
+  it('coaches alto dropping into tenor octave', () => {
+    const target = pitchFromName('A4')
+    const sung = pitchFromName('A3')
+    const result = matchPitch(sung.midi, target)
+    expect(result.octaveSlip).toBe(true)
+    expect(result.coaching).toMatch(/too low/i)
+    expect(result.coaching).toMatch(/A4/)
+  })
+
+  it('coaches tenor sung up an octave', () => {
+    const target = pitchFromName('E3')
+    const sung = pitchFromName('E4')
+    const result = matchPitch(sung.midi, target)
+    expect(result.octaveSlip).toBe(true)
+    expect(result.coaching).toMatch(/too high/i)
+  })
+
   it('does not mark octave slip as correct even if pitch class matches', () => {
     const target = pitchFromName('F2')
     const result = matchPitch(pitchFromName('F3').midi, target)

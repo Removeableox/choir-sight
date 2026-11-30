@@ -1,6 +1,21 @@
-import { Calendar, Flame, Lock, Map, Play, Settings, Star, Unlock } from 'lucide-react'
+import {
+  Calendar,
+  Flame,
+  HelpCircle,
+  Info,
+  Lock,
+  Map,
+  Play,
+  Settings,
+  Share2,
+  Star,
+  Unlock,
+} from 'lucide-react'
+import { useState } from 'react'
 import type { LevelConfig, PlayerProgress } from '../../lib/game'
 import { rankFromXp, utcDateKey, xpProgressInLevel } from '../../lib/game'
+import { shareApp } from '../../lib/share/shareApp'
+import { VOICE_PARTS } from '../../lib/music/parts'
 
 interface HomeViewProps {
   progress: PlayerProgress
@@ -11,6 +26,8 @@ interface HomeViewProps {
   onFree: () => void
   onTrophies: () => void
   onSettings?: () => void
+  onHelp?: () => void
+  onAbout?: () => void
   onToggleUnlockAll: () => void
 }
 
@@ -23,12 +40,22 @@ export function HomeView({
   onFree,
   onTrophies,
   onSettings,
+  onHelp,
+  onAbout,
   onToggleUnlockAll,
 }: HomeViewProps) {
   const rank = rankFromXp(progress.xp)
   const xp = xpProgressInLevel(progress.xp)
   const today = utcDateKey()
   const dailyNum = Number(today.replace(/-/g, '').slice(-4))
+  const [shareMsg, setShareMsg] = useState<string | null>(null)
+  const part = VOICE_PARTS[progress.preferredPart]
+
+  const onShare = async () => {
+    const result = await shareApp()
+    setShareMsg(result === 'shared' ? 'Shared!' : result === 'copied' ? 'Link copied' : 'Could not share')
+    window.setTimeout(() => setShareMsg(null), 1800)
+  }
 
   return (
     <div className="game-home" data-testid="home-view">
@@ -37,7 +64,10 @@ export function HomeView({
           <p className="eyebrow">Choir Sight · Season Dive</p>
           <h1 className="home-title">Hold Your Part</h1>
           <p className="home-sub">
-            Sight-read, lock the pitch, survive the choir — Krillion energy, choir discipline.
+            Sight-read, lock the pitch, survive the choir — daily runs, combos, and section pride.
+          </p>
+          <p className="home-part" data-testid="home-preferred-part">
+            Singing as <strong>{part.label}</strong>
           </p>
         </div>
         <div className="rank-card" data-testid="rank-card">
@@ -62,7 +92,8 @@ export function HomeView({
           <p className="daily-date">{today} · same seed for everyone today</p>
           <div className="daily-meta">
             <span className="pill-fire">
-              <Flame size={14} /> {progress.dailyStreak > 0 ? `${progress.dailyStreak}d streak` : 'Start a streak'}
+              <Flame size={14} />{' '}
+              {progress.dailyStreak > 0 ? `${progress.dailyStreak}d streak` : 'Start a streak'}
             </span>
             <span className="daily-best">
               Best today: {progress.todayBestScore > 0 ? `${progress.todayBestScore} pts` : '—'}
@@ -82,12 +113,30 @@ export function HomeView({
         <button type="button" className="btn-game" onClick={onTrophies} data-testid="open-trophies">
           <Star size={18} /> Trophies
         </button>
+        <button type="button" className="btn-game" onClick={() => void onShare()} data-testid="share-app">
+          <Share2 size={18} /> Share app
+        </button>
+        {onHelp && (
+          <button type="button" className="btn-game" onClick={onHelp} data-testid="open-help">
+            <HelpCircle size={18} /> Help
+          </button>
+        )}
+        {onAbout && (
+          <button type="button" className="btn-game" onClick={onAbout} data-testid="open-about">
+            <Info size={18} /> About
+          </button>
+        )}
         {onSettings && (
           <button type="button" className="btn-game" onClick={onSettings} data-testid="open-settings-home">
             <Settings size={18} /> Settings
           </button>
         )}
       </section>
+      {shareMsg && (
+        <p className="share-toast" role="status" data-testid="share-toast">
+          {shareMsg}
+        </p>
+      )}
 
       <section className="panel-game level-map" data-testid="level-map">
         <div className="level-map-head">

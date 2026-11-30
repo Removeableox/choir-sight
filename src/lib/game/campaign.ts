@@ -15,8 +15,8 @@ export const CAMPAIGN_LEVELS: LevelConfig[] = [
   },
   {
     id: 2,
-    slug: 'bass-line-basics',
-    title: 'Bass Line Basics',
+    slug: 'line-basics',
+    title: 'Line Basics',
     blurb: '4-note stepwise phrases in C Major',
     difficulty: 1,
     cards: 5,

@@ -35,6 +35,14 @@ export const VOICE_PARTS: Record<PartId, VoicePart> = {
   },
 }
 
+/** One-line range hints for onboarding / part picker. */
+export const PART_RANGE_HINTS: Record<PartId, string> = {
+  soprano: 'About C4–G5 — bright top line',
+  alto: 'About G3–D5 — warm inner treble',
+  tenor: 'About C3–G4 — treble 8vb staff',
+  bass: 'About F2–D4 — foundation on bass clef',
+}
+
 export const PART_ORDER: PartId[] = ['soprano', 'alto', 'tenor', 'bass']
 
 export function getPart(id: PartId): VoicePart {

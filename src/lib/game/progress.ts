@@ -4,7 +4,7 @@ import type { CardResult, PlayerProgress } from './types'
 
 export const STORAGE_KEY = 'choir-sight-progress-v1'
 
-export function defaultProgress(preferredPart: PartId = 'bass'): PlayerProgress {
+export function defaultProgress(preferredPart: PartId = 'soprano'): PlayerProgress {
   return {
     xp: 0,
     level: 1,
@@ -27,6 +27,9 @@ export function defaultProgress(preferredPart: PartId = 'bass'): PlayerProgress 
     dailyCompletes: 0,
     unlockAll: false,
     preferredPart,
+    onboardingComplete: false,
+    userRangeMinMidi: null,
+    userRangeMaxMidi: null,
   }
 }
 
@@ -44,6 +47,13 @@ export function loadProgress(): PlayerProgress {
       unlockedLevels: parsed.unlockedLevels?.length ? parsed.unlockedLevels : [1],
       levelStars: { ...(parsed.levelStars ?? {}) },
       keysPlayed: [...(parsed.keysPlayed ?? [])],
+      // Pre-Round-9 saves omit this flag — don't force welcome again.
+      onboardingComplete:
+        typeof parsed.onboardingComplete === 'boolean' ? parsed.onboardingComplete : true,
+      userRangeMinMidi:
+        typeof parsed.userRangeMinMidi === 'number' ? parsed.userRangeMinMidi : null,
+      userRangeMaxMidi:
+        typeof parsed.userRangeMaxMidi === 'number' ? parsed.userRangeMaxMidi : null,
     }
   } catch {
     return defaultProgress()

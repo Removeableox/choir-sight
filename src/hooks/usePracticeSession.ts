@@ -19,6 +19,7 @@ import {
   matchPitch,
 } from '../lib/music/matching'
 import { getPart } from '../lib/music/parts'
+import { effectiveMidiRange } from '../lib/music/range'
 import type {
   HarmonizedChord,
   KeyDefinition,
@@ -30,6 +31,7 @@ import type {
 } from '../lib/music/types'
 import { createMicDetector, type MicPermissionState } from '../lib/pitch/micDetector'
 import { pitchFromName } from '../lib/music/pitch'
+import { ensureAudioRunning } from '../lib/audio/synth'
 
 export interface SessionStats {
   completed: number
@@ -67,6 +69,8 @@ declare global {
       /** Force the current single-note card to a named pitch (e.g. "D3"). */
       setCardPitch: (name: string) => void
       setPart: (id: PartId) => void
+      /** Force mic-denied UI for Playwright. */
+      simulateMicDenied: () => void
       getState: () => {
         target: string
         detectedName: string | null
@@ -74,6 +78,8 @@ declare global {
         octaveSlip: boolean
         coaching: string | null
         pauseAdvance: boolean
+        partId: PartId
+        clef: string
       }
     }
   }
@@ -96,7 +102,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const onCardCompleteRef = useRef(options.onCardComplete)
   onCardCompleteRef.current = options.onCardComplete
 
-  const [partId, setPartId] = useState<PartId>('bass')
+  const [partId, setPartId] = useState<PartId>('soprano')
   const [keyId, setKeyId] = useState<KeyId>('C')
   const [resolvedKey, setResolvedKey] = useState<KeyDefinition>(() => resolveKey('C'))
   const [mode, setMode] = useState<ModeId>('single')
@@ -110,9 +116,11 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const [headphonesDismissed, setHeadphonesDismissed] = useState(false)
   /** Beginner toggle: reveal target letter name while listening (default off). */
   const [showNoteName, setShowNoteName] = useState(false)
+  const [userRangeMinMidi, setUserRangeMinMidi] = useState<number | null>(null)
+  const [userRangeMaxMidi, setUserRangeMaxMidi] = useState<number | null>(null)
 
   const [currentPitch, setCurrentPitch] = useState<Pitch>(() =>
-    generateSingleNote('bass', resolveKey('C')),
+    generateSingleNote('soprano', resolveKey('C')),
   )
   const [phrase, setPhrase] = useState<PhraseNote[]>([])
   const [phraseIndex, setPhraseIndex] = useState(0)
@@ -165,8 +173,10 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
 
   const buildCard = useCallback(
     (nextPart: PartId, nextKey: KeyDefinition, nextMode: ModeId, nextLen: 4 | 6, avoid?: number | null) => {
+      const range = effectiveMidiRange(nextPart, userRangeMinMidi, userRangeMaxMidi)
+      const rangeOpts = { minMidi: range.minMidi, maxMidi: range.maxMidi }
       if (nextMode === 'phrase') {
-        const p = generatePhrase(nextPart, nextKey, { length: nextLen })
+        const p = generatePhrase(nextPart, nextKey, { length: nextLen, ...rangeOpts })
         setPhrase(p)
         setPhraseIndex(0)
         setCurrentPitch(p[0]!.pitch)
@@ -180,6 +190,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
         const note = generateSingleNote(nextPart, nextKey, {
           chromatic,
           avoidMidi: avoid ?? null,
+          ...rangeOpts,
         })
         setPhrase([])
         setPhraseIndex(0)
@@ -199,7 +210,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       cardStartRef.current = performance.now()
       demoOverrideRef.current = null
     },
-    [chromatic],
+    [chromatic, userRangeMinMidi, userRangeMaxMidi],
   )
 
   useEffect(() => {
@@ -408,6 +419,13 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   }, [])
 
   const enableMic = useCallback(async () => {
+    setMicError(null)
+    setMicPermission('requesting')
+    try {
+      await ensureAudioRunning()
+    } catch {
+      /* continue — getUserMedia path also resumes */
+    }
     setMicEnabled(true)
     setDemoMicUi(false)
   }, [])
@@ -416,6 +434,16 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     setMicEnabled(false)
     setDemoMicUi(false)
     demoOverrideRef.current = null
+  }, [])
+
+  const resumeAudio = useCallback(async () => {
+    await ensureAudioRunning()
+    await detectorRef.current?.resumeAudio()
+  }, [])
+
+  const setUserRange = useCallback((min: number | null, max: number | null) => {
+    setUserRangeMinMidi(min)
+    setUserRangeMaxMidi(max)
   }, [])
 
   const playHint = useCallback(async () => {
@@ -541,6 +569,14 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       setPart: (id: PartId) => {
         setPartId(id)
       },
+      simulateMicDenied: () => {
+        setDemoMicUi(false)
+        setMicEnabled(false)
+        setMicPermission('denied')
+        setMicError(
+          'Microphone access was denied. Use the steps below to re-enable it, then try again.',
+        )
+      },
       getState: () => ({
         target: targetRef.current.name,
         detectedName,
@@ -548,6 +584,8 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
         octaveSlip,
         coaching,
         pauseAdvance,
+        partId,
+        clef: getPart(partId).clef,
       }),
     }
     return () => {
@@ -575,7 +613,14 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     return () => window.removeEventListener('keydown', onKey)
   }, [playKey, playHint, replayChoir, nextCard])
 
-  const showMicPanel = micEnabled || demoMicUi
+  const showMicPanel =
+    micEnabled ||
+    demoMicUi ||
+    micPermission === 'denied' ||
+    micPermission === 'error' ||
+    micPermission === 'no-device' ||
+    micPermission === 'unsupported' ||
+    micPermission === 'insecure'
 
   return {
     partId,
@@ -603,6 +648,9 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     setHeadphonesDismissed,
     showNoteName,
     setShowNoteName,
+    userRangeMinMidi,
+    userRangeMaxMidi,
+    setUserRange,
     currentPitch,
     phrase,
     phraseIndex,
@@ -617,6 +665,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     setPauseAdvance,
     enableMic,
     disableMic,
+    resumeAudio,
     detectedName,
     centsOff,
     holdProgress: calcHoldProgress(holdMs),

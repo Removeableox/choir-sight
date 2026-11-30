@@ -1,6 +1,8 @@
 import { X } from 'lucide-react'
 import { SELECTABLE_KEYS, KEYS } from '../../lib/music/keys'
-import type { KeyId, ModeId } from '../../lib/music/types'
+import type { KeyId, ModeId, PartId } from '../../lib/music/types'
+import { PART_ORDER, PART_RANGE_HINTS, VOICE_PARTS } from '../../lib/music/parts'
+import { MicTestMeter } from './MicTestMeter'
 
 interface SettingsDrawerProps {
   distractor: boolean
@@ -21,9 +23,12 @@ interface SettingsDrawerProps {
   setKeyId?: (v: KeyId) => void
   phraseLength?: 4 | 6
   setPhraseLength?: (v: 4 | 6) => void
+  preferredPart?: PartId
+  setPreferredPart?: (v: PartId) => void
   freePlay?: boolean
   allowChromatic: boolean
   onResetProgress?: () => void
+  onHelp?: () => void
   onClose: () => void
 }
 
@@ -33,11 +38,35 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
       <aside className="drawer panel-game" role="dialog" aria-label="Settings">
         <div className="modal-head">
           <h2>Settings</h2>
-          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close settings">
             <X size={18} />
           </button>
         </div>
         <div className="drawer-body">
+          {props.setPreferredPart && props.preferredPart && (
+            <label className="toggle-row">
+              <span>Voice part</span>
+              <select
+                value={props.preferredPart}
+                onChange={(e) => props.setPreferredPart?.(e.target.value as PartId)}
+                className="drawer-select"
+                aria-label="Preferred voice part"
+                data-testid="settings-part"
+              >
+                {PART_ORDER.map((id) => (
+                  <option key={id} value={id}>
+                    {VOICE_PARTS[id].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {props.preferredPart && (
+            <p className="settings-hint">{PART_RANGE_HINTS[props.preferredPart]}</p>
+          )}
+
+          <MicTestMeter />
+
           {props.freePlay && props.setMode && props.setKeyId && (
             <>
               <label className="toggle-row">
@@ -102,6 +131,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 step={0.01}
                 value={props.distractorVolume}
                 onChange={(e) => props.setDistractorVolume(Number(e.target.value))}
+                aria-label="Distractor volume"
               />
             </label>
           )}
@@ -139,6 +169,11 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 onChange={(e) => props.setChromatic(e.target.checked)}
               />
             </label>
+          )}
+          {props.onHelp && (
+            <button type="button" className="btn-game" onClick={props.onHelp} data-testid="settings-help">
+              Help &amp; welcome
+            </button>
           )}
           {props.onResetProgress && (
             <div className="reset-progress">

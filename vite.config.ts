@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Relative assets so GitHub Pages / any subpath / static host works.
+  base: './',
   server: {
     host: '127.0.0.1',
     port: 43147,

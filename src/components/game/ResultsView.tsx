@@ -1,5 +1,7 @@
-import { Copy, Map, Play, SkipForward, Star } from 'lucide-react'
+import { Copy, Map, Play, Share2, SkipForward, Star } from 'lucide-react'
+import { useState } from 'react'
 import { emojiResultGrid, xpProgressInLevel, type RunSummary } from '../../lib/game'
+import { shareDailyResult } from '../../lib/share/shareApp'
 
 interface ResultsViewProps {
   summary: RunSummary
@@ -27,15 +29,17 @@ export function ResultsView({
   const xpBar = xpProgressInLevel(playerXp)
   const xpBefore = Math.max(0, playerXp - summary.xpEarned)
   const beforeBar = xpProgressInLevel(xpBefore)
+  const [shareMsg, setShareMsg] = useState<string | null>(null)
+
+  const dailyText = () => {
+    const grid = emojiResultGrid(summary.results)
+    return `Choir Sight Daily ${summary.seed.replace('choir-daily-', '')}\n${grid}\nScore ${summary.score} · ${summary.stars}★ · ${summary.rankTitle}`
+  }
 
   const copyDaily = async () => {
-    const grid = emojiResultGrid(summary.results)
-    const text = `Choir Sight Daily ${summary.seed.replace('choir-daily-', '')}\n${grid}\nScore ${summary.score} · ${summary.stars}★ · ${summary.rankTitle}`
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      /* ignore */
-    }
+    const result = await shareDailyResult(dailyText())
+    setShareMsg(result === 'shared' ? 'Shared!' : result === 'copied' ? 'Copied' : 'Could not share')
+    window.setTimeout(() => setShareMsg(null), 1600)
   }
 
   return (
@@ -131,16 +135,31 @@ export function ResultsView({
             <Map size={18} /> Level Map
           </button>
           {summary.mode === 'daily' && (
-            <button
-              type="button"
-              className="btn-game"
-              onClick={() => void copyDaily()}
-              data-testid="copy-result"
-            >
-              <Copy size={18} /> Copy Result
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-game"
+                onClick={() => void copyDaily()}
+                data-testid="copy-result"
+              >
+                <Share2 size={18} /> Share result
+              </button>
+              <button
+                type="button"
+                className="btn-game"
+                onClick={() => void navigator.clipboard.writeText(dailyText()).catch(() => {})}
+                data-testid="copy-result-plain"
+              >
+                <Copy size={18} /> Copy Result
+              </button>
+            </>
           )}
         </div>
+        {shareMsg && (
+          <p className="share-toast" role="status">
+            {shareMsg}
+          </p>
+        )}
       </div>
     </div>
   )

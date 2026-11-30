@@ -48,7 +48,7 @@ export const CHOIR_RANKS: ChoirRank[] = [
   },
   {
     id: 'pillar',
-    title: 'Bass Pillar',
+    title: 'Section Pillar',
     bearing: 'Rock-solid section anchor',
     minLevel: 8,
     minXp: 1900,

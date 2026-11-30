@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  HelpCircle,
   Lightbulb,
-  Mic,
   Music2,
   Redo2,
   SkipForward,
@@ -14,6 +14,9 @@ import { HomeView } from './components/game/HomeView'
 import { ResultsView } from './components/game/ResultsView'
 import { SettingsDrawer } from './components/game/SettingsDrawer'
 import { TrophiesModal } from './components/game/TrophiesModal'
+import { Onboarding } from './components/game/Onboarding'
+import { HelpModal } from './components/game/HelpModal'
+import { MicHelpPanel } from './components/game/MicHelpPanel'
 import { useGameController } from './hooks/useGameController'
 import { usePracticeSession } from './hooks/usePracticeSession'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
@@ -24,6 +27,8 @@ export default function App() {
   const game = useGameController()
   const pendingAdvance = useRef(false)
   const [showTrophies, setShowTrophies] = useState(false)
+  const [helpTab, setHelpTab] = useState<'help' | 'about' | null>(null)
+  const [onboardingReopen, setOnboardingReopen] = useState(false)
   const keyModeRef = useRef<{ keyId: KeyId; mode: ModeId }>({
     keyId: 'C',
     mode: 'single',
@@ -39,13 +44,19 @@ export default function App() {
 
   keyModeRef.current = { keyId: practice.keyId, mode: practice.mode }
 
-  // Sync preferred part on mount / home
+  // Sync preferred part + user range from progress
   useEffect(() => {
+    practice.setUserRange(game.progress.userRangeMinMidi, game.progress.userRangeMaxMidi)
     if (game.view === 'home') {
       practice.applyConfig({ partId: game.progress.preferredPart })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.view, game.progress.preferredPart])
+  }, [
+    game.view,
+    game.progress.preferredPart,
+    game.progress.userRangeMinMidi,
+    game.progress.userRangeMaxMidi,
+  ])
 
   // Apply card config when run card index changes
   useEffect(() => {
@@ -64,7 +75,6 @@ export default function App() {
         ...cfg,
       })
     }
-    // After scoring, advance the musical card (demo scoreLock can pause this)
     if (pendingAdvance.current) {
       pendingAdvance.current = false
       if (practice.pauseAdvance) return
@@ -95,7 +105,6 @@ export default function App() {
       partId: game.progress.preferredPart,
       ...cfg,
     })
-    // refresh dailyCards from started
     void started
     window.setTimeout(() => practice.nextCard(), 50)
   }, [game, practice])
@@ -119,6 +128,8 @@ export default function App() {
     game.setPreferredPart(next)
   }, [practice, game])
 
+  const showOnboarding = !game.progress.onboardingComplete || onboardingReopen
+
   const part = VOICE_PARTS[practice.partId]
   const staffPitches =
     practice.mode === 'phrase' && practice.phrase.length > 0
@@ -135,9 +146,32 @@ export default function App() {
         })
       : [practice.locked ? ('locked' as const) : ('active' as const)]
 
+  const micListening =
+    practice.micPermission === 'granted' ||
+    (practice.showMicPanel &&
+      practice.micPermission !== 'denied' &&
+      practice.micPermission !== 'error' &&
+      practice.micPermission !== 'no-device' &&
+      practice.micPermission !== 'unsupported' &&
+      practice.micPermission !== 'insecure')
+
   return (
     <div className="game-shell min-h-screen" data-testid="game-shell">
-      {game.view === 'home' && (
+      {showOnboarding && (
+        <Onboarding
+          initialPart={game.progress.preferredPart}
+          reopen={onboardingReopen}
+          onDismiss={() => setOnboardingReopen(false)}
+          onComplete={(result) => {
+            game.completeOnboarding(result)
+            practice.setPartId(result.partId)
+            practice.setUserRange(result.userRangeMinMidi, result.userRangeMaxMidi)
+            setOnboardingReopen(false)
+          }}
+        />
+      )}
+
+      {game.view === 'home' && !showOnboarding && (
         <div className="game-frame">
           <HomeView
             progress={game.progress}
@@ -148,6 +182,8 @@ export default function App() {
             onFree={startFree}
             onTrophies={() => setShowTrophies(true)}
             onSettings={() => game.setSettingsOpen(true)}
+            onHelp={() => setHelpTab('help')}
+            onAbout={() => setHelpTab('about')}
             onToggleUnlockAll={game.toggleUnlockAll}
           />
         </div>
@@ -225,6 +261,7 @@ export default function App() {
                 className="btn-game accent"
                 onClick={() => void practice.playKey()}
                 data-testid="play-tonic"
+                aria-label="Play tonic"
               >
                 <Music2 size={16} /> Tonic
               </button>
@@ -232,6 +269,7 @@ export default function App() {
                 type="button"
                 className="btn-game"
                 onClick={() => void practice.playHint()}
+                aria-label="Play hint"
               >
                 <Lightbulb size={16} /> Hint
               </button>
@@ -240,6 +278,7 @@ export default function App() {
                   type="button"
                   className="btn-game"
                   onClick={() => void practice.replayPhraseHint()}
+                  aria-label="Replay phrase hint"
                 >
                   <Redo2 size={16} /> Phrase
                 </button>
@@ -250,6 +289,7 @@ export default function App() {
                   className="btn-game"
                   onClick={() => void practice.replayChoir()}
                   data-testid="replay-choir"
+                  aria-label="Replay choir"
                 >
                   <Users size={16} /> Choir
                 </button>
@@ -263,25 +303,29 @@ export default function App() {
                 }}
                 title="N / →"
                 data-testid="skip-card"
+                aria-label="Skip card"
               >
                 <SkipForward size={16} /> Skip
+              </button>
+              <button
+                type="button"
+                className="icon-btn help-inline"
+                onClick={() => setHelpTab('help')}
+                aria-label="Help"
+                data-testid="play-help"
+              >
+                <HelpCircle size={18} />
               </button>
             </div>
 
             <div className="panel-game mic-pad" data-testid="mic-panel">
-              {!practice.showMicPanel ? (
-                <div className="mic-cta" data-testid="mic-cta">
-                  <Mic size={28} className="mic-cta-icon" />
-                  <p>Enable the mic for octave-strict pitch locks. Hold ±35¢ for ~0.5s.</p>
-                  <button
-                    type="button"
-                    className="btn-game primary"
-                    onClick={() => void practice.enableMic()}
-                    data-testid="enable-mic"
-                  >
-                    <Mic size={16} /> Enable microphone
-                  </button>
-                </div>
+              {!micListening ? (
+                <MicHelpPanel
+                  permission={practice.micPermission}
+                  error={practice.micError}
+                  onEnable={() => void practice.enableMic()}
+                  onResumeAudio={() => void practice.resumeAudio()}
+                />
               ) : (
                 <>
                   <PitchMeter
@@ -342,6 +386,17 @@ export default function App() {
         <TrophiesModal progress={game.progress} onClose={() => setShowTrophies(false)} />
       )}
 
+      {helpTab && (
+        <HelpModal
+          tab={helpTab}
+          onClose={() => setHelpTab(null)}
+          onReplayOnboarding={() => {
+            setHelpTab(null)
+            setOnboardingReopen(true)
+          }}
+        />
+      )}
+
       {game.settingsOpen && (
         <SettingsDrawer
           distractor={practice.distractor}
@@ -362,12 +417,21 @@ export default function App() {
           setKeyId={practice.setKeyId}
           phraseLength={practice.phraseLength}
           setPhraseLength={practice.setPhraseLength}
+          preferredPart={game.progress.preferredPart}
+          setPreferredPart={(p) => {
+            game.setPreferredPart(p)
+            practice.setPartId(p)
+          }}
           freePlay={game.run?.mode === 'free'}
           allowChromatic={
             game.run?.mode === 'free' ||
             !!getLevel(game.activeLevel?.id ?? 0)?.chromatic
           }
           onResetProgress={game.resetProgress}
+          onHelp={() => {
+            game.setSettingsOpen(false)
+            setHelpTab('help')
+          }}
           onClose={() => game.setSettingsOpen(false)}
         />
       )}

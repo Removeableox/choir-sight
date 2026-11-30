@@ -38,6 +38,8 @@ declare global {
       startLevel: (id: number) => unknown
       forceResults: () => void
       simulateCampaignRun: (levelId?: number) => void
+      simulateDailyRun: () => void
+      completeOnboarding: (part?: PartId) => void
       getView: () => AppView
       getProgress: () => PlayerProgress
     }
@@ -266,12 +268,36 @@ export function useGameController() {
     [persist],
   )
 
+  const completeOnboarding = useCallback(
+    (opts: {
+      partId: PartId
+      userRangeMinMidi: number | null
+      userRangeMaxMidi: number | null
+    }) => {
+      persist((p) => ({
+        ...p,
+        preferredPart: opts.partId,
+        onboardingComplete: true,
+        userRangeMinMidi: opts.userRangeMinMidi,
+        userRangeMaxMidi: opts.userRangeMaxMidi,
+      }))
+    },
+    [persist],
+  )
+
+  const reopenOnboarding = useCallback(() => {
+    persist((p) => ({ ...p, onboardingComplete: false }))
+  }, [persist])
+
   const toggleUnlockAll = useCallback(() => {
     persist((p) => ({ ...p, unlockAll: !p.unlockAll }))
   }, [persist])
 
   const resetProgress = useCallback(() => {
-    const fresh = defaultProgress(progress.preferredPart)
+    const fresh = {
+      ...defaultProgress(progress.preferredPart),
+      onboardingComplete: true,
+    }
     setProgress(fresh)
     saveProgress(fresh)
     setRun(null)
@@ -334,19 +360,59 @@ export function useGameController() {
     [finishRun],
   )
 
+  const simulateDailyRun = useCallback(() => {
+    const today = utcDateKey()
+    const built = buildDailyRun(today)
+    setDailyCards(built.cards)
+    setDailySeed(built.seed)
+    let demoRun = createRun({
+      mode: 'daily',
+      levelId: null,
+      seed: built.seed,
+      cardCount: 7,
+    })
+    for (let i = 0; i < 7; i++) {
+      demoRun = scoreCard(demoRun, {
+        lockMs: 1000 + i * 60,
+        assisted: i === 5,
+        octaveSlip: i === 6,
+      }).run
+    }
+    setActiveLevel(null)
+    setRun(demoRun)
+    finishRun(demoRun, null, { ingestLocks: true })
+  }, [finishRun])
+
   useEffect(() => {
     window.__choirSightGame = {
       goHome,
       startLevel: (id: number) => startCampaign(id),
       forceResults: demoForceResults,
       simulateCampaignRun,
+      simulateDailyRun,
+      completeOnboarding: (part: PartId = 'soprano') => {
+        completeOnboarding({
+          partId: part,
+          userRangeMinMidi: null,
+          userRangeMaxMidi: null,
+        })
+      },
       getView: () => view,
       getProgress: () => progress,
     }
     return () => {
       delete window.__choirSightGame
     }
-  }, [goHome, startCampaign, demoForceResults, simulateCampaignRun, view, progress])
+  }, [
+    goHome,
+    startCampaign,
+    demoForceResults,
+    simulateCampaignRun,
+    simulateDailyRun,
+    completeOnboarding,
+    view,
+    progress,
+  ])
 
   const campaignConfigForCard = useCallback(
     (level: LevelConfig, cardIndex: number): {
@@ -404,6 +470,8 @@ export function useGameController() {
     handleCardComplete,
     skipCard,
     setPreferredPart,
+    completeOnboarding,
+    reopenOnboarding,
     toggleUnlockAll,
     resetProgress,
     goHome,

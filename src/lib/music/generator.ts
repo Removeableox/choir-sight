@@ -8,11 +8,22 @@ export interface GenerateOptions {
   avoidMidi?: number | null
   rng?: () => number
   length?: 4 | 6
+  /** Optional inclusive MIDI clamp (e.g. user range ∩ part range). */
+  minMidi?: number
+  maxMidi?: number
 }
 
-function midisInRange(part: VoicePart, key: KeyDefinition, chromatic: boolean): number[] {
+function midisInRange(
+  part: VoicePart,
+  key: KeyDefinition,
+  chromatic: boolean,
+  minMidi?: number,
+  maxMidi?: number,
+): number[] {
+  const lo = Math.max(part.minMidi, minMidi ?? part.minMidi)
+  const hi = Math.min(part.maxMidi, maxMidi ?? part.maxMidi)
   const out: number[] = []
-  for (let m = part.minMidi; m <= part.maxMidi; m++) {
+  for (let m = lo; m <= hi; m++) {
     const pc = ((m % 12) + 12) % 12
     if (chromatic || key.scalePcs.includes(pc)) {
       out.push(m)
@@ -38,10 +49,10 @@ export function generateSingleNote(
   key: KeyDefinition,
   options: GenerateOptions = {},
 ): Pitch {
-  const { chromatic = false, avoidMidi = null, rng = Math.random } = options
+  const { chromatic = false, avoidMidi = null, rng = Math.random, minMidi, maxMidi } = options
   const part = getPart(partId)
   const flats = prefersFlats(key)
-  let candidates = midisInRange(part, key, chromatic)
+  let candidates = midisInRange(part, key, chromatic, minMidi, maxMidi)
   if (avoidMidi !== null) {
     const filtered = candidates.filter((m) => m !== avoidMidi)
     if (filtered.length > 0) candidates = filtered
@@ -114,10 +125,10 @@ export function generatePhrase(
   key: KeyDefinition,
   options: GenerateOptions = {},
 ): PhraseNote[] {
-  const { length = 4, rng = Math.random } = options
+  const { length = 4, rng = Math.random, minMidi, maxMidi } = options
   const part = getPart(partId)
   const flats = prefersFlats(key)
-  const pool = midisInRange(part, key, false)
+  const pool = midisInRange(part, key, false, minMidi, maxMidi)
   if (pool.length < 3) {
     throw new Error('Insufficient diatonic notes in range for phrase')
   }
