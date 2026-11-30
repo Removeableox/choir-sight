@@ -35,6 +35,14 @@ function pipClass(r: CardResult | undefined): string {
   return 'pip skip'
 }
 
+function tierLabel(tier: string): string {
+  if (tier === 'virtuoso') return 'Instant'
+  if (tier === 'lockedIn') return 'Locked In'
+  if (tier === 'assisted') return 'Assisted'
+  if (tier === 'steady') return 'Steady'
+  return 'Lock'
+}
+
 export function GameHUD({
   progress,
   run,
@@ -94,7 +102,8 @@ export function GameHUD({
           </div>
           {xpPop && (
             <div className="xp-pop" data-testid="xp-pop">
-              +{xpPop.xp} XP {xpPop.mult > 1 ? `×${xpPop.mult}` : ''}
+              {tierLabel(xpPop.tier)} +{xpPop.xp}
+              {xpPop.mult > 1 ? ` ×${xpPop.mult}` : ''}
             </div>
           )}
         </div>

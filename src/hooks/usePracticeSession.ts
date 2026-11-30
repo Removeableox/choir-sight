@@ -48,17 +48,28 @@ const initialStats: SessionStats = {
 
 export type DemoPitchMode = 'idle' | 'inTune' | 'octaveHigh' | 'locked'
 
+export interface DemoScoreLockOpts {
+  lockMs?: number
+  assisted?: boolean
+  octaveSlip?: boolean
+  /** When true (default), do not auto-advance so screenshots can catch score/pip/XP pop. */
+  pauseAdvance?: boolean
+}
+
 declare global {
   interface Window {
     __choirSightDemo?: {
       setPitch: (mode: DemoPitchMode) => void
       enableMicUi: () => void
+      /** Lock + score the current card so HUD score/pips/XP update immediately. */
+      scoreLock: (opts?: DemoScoreLockOpts) => void
       getState: () => {
         target: string
         detectedName: string | null
         locked: boolean
         octaveSlip: boolean
         coaching: string | null
+        pauseAdvance: boolean
       }
     }
   }
@@ -115,6 +126,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const [locked, setLocked] = useState(false)
   const [assistedThisCard, setAssistedThisCard] = useState(false)
   const [demoMicUi, setDemoMicUi] = useState(false)
+  const [pauseAdvance, setPauseAdvance] = useState(false)
 
   const detectorRef = useRef<ReturnType<typeof createMicDetector> | null>(null)
   const choirRef = useRef(new SustainedChoir())
@@ -476,18 +488,47 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
           setLocked(true)
         }
       },
+      scoreLock: (opts: DemoScoreLockOpts = {}) => {
+        setDemoMicUi(true)
+        setMicPermission('granted')
+        setMicError(null)
+        demoOverrideRef.current = 'locked'
+        const pause = opts.pauseAdvance !== false
+        setPauseAdvance(pause)
+        const target = targetRef.current
+        const slip = !!opts.octaveSlip
+        if (slip) {
+          applyMatchSample(target.midi + 12)
+          setLocked(false)
+          setHoldMs(0)
+        } else {
+          setDetectedName(target.name)
+          setCentsOff(5)
+          setOctaveSlip(false)
+          setCoaching(null)
+          setHoldMs(LOCK_HOLD_MS)
+          setLocked(true)
+        }
+        holdStartRef.current = null
+        onCardCompleteRef.current?.({
+          lockMs: opts.lockMs ?? 2000,
+          assisted: !!opts.assisted,
+          octaveSlip: slip,
+        })
+      },
       getState: () => ({
         target: targetRef.current.name,
         detectedName,
         locked,
         octaveSlip,
         coaching,
+        pauseAdvance,
       }),
     }
     return () => {
       delete window.__choirSightDemo
     }
-  }, [applyMatchSample, detectedName, locked, octaveSlip, coaching])
+  }, [applyMatchSample, detectedName, locked, octaveSlip, coaching, pauseAdvance])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -547,6 +588,8 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     micError,
     micEnabled,
     showMicPanel,
+    pauseAdvance,
+    setPauseAdvance,
     enableMic,
     disableMic,
     detectedName,

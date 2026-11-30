@@ -35,6 +35,19 @@ describe('campaign progression', () => {
     p = recordLevelStars(p, 1, 1)
     expect(p.levelStars['1']).toBe(2) // keep best
   })
+
+  it('starts a brand-new player at LVL 1 Warmup Novice with a clean slate', () => {
+    const p = defaultProgress()
+    expect(p.xp).toBe(0)
+    expect(p.level).toBe(1)
+    expect(p.rankId).toBe('warmup')
+    expect(rankFromXp(p.xp).title).toBe('Warmup Novice')
+    expect(p.unlockAll).toBe(false)
+    expect(p.unlockedLevels).toEqual([1])
+    expect(Object.keys(p.achievements)).toHaveLength(0)
+    expect(Object.keys(p.levelStars)).toHaveLength(0)
+    expect(p.totalLocks).toBe(0)
+  })
 })
 
 describe('XP & ranks', () => {

@@ -270,6 +270,18 @@ export function useGameController() {
     persist((p) => ({ ...p, unlockAll: !p.unlockAll }))
   }, [persist])
 
+  const resetProgress = useCallback(() => {
+    const fresh = defaultProgress(progress.preferredPart)
+    setProgress(fresh)
+    saveProgress(fresh)
+    setRun(null)
+    setSummary(null)
+    setActiveLevel(null)
+    setXpPop(null)
+    setLastUnlockedAchievements([])
+    setView('home')
+  }, [progress.preferredPart])
+
   const goHome = useCallback(() => {
     setView('home')
     setRun(null)
@@ -393,6 +405,7 @@ export function useGameController() {
     skipCard,
     setPreferredPart,
     toggleUnlockAll,
+    resetProgress,
     goHome,
     campaignConfigForCard,
     dailyConfigForCard,

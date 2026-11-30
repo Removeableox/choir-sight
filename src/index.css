@@ -84,14 +84,48 @@ body {
   border: 3px solid #d7c9ae;
   border-radius: 18px;
   box-shadow: 0 10px 0 #0a0f1d, inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  padding: 0.4rem 0.35rem 0.45rem;
+  padding: 0.35rem 0.4rem 0.4rem;
 }
 
 .staff-stage {
-  max-height: min(42vh, 320px);
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
+  /* Hug the staff — no tall empty ivory */
+  min-height: 0;
+  padding-block: 0.15rem 0.25rem;
+}
+
+.staff-stage .staff-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.staff-stage .staff-meta {
+  width: 100%;
+}
+
+.staff-float-pop {
+  position: absolute;
+  left: 50%;
+  top: 0.35rem;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: #14203a;
+  color: var(--gold);
+  border: 2px solid color-mix(in srgb, var(--gold) 55%, var(--stroke));
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  font-weight: 900;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 0 #0a0f1d;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 1;
 }
 
 .eyebrow {
@@ -261,6 +295,26 @@ body {
   background: linear-gradient(180deg, #f0c14a, #d39a28);
   border-color: #ffe29a;
   color: #2a1d05;
+}
+
+.btn-game.danger {
+  background: linear-gradient(180deg, #b33a4a, #8e2a37);
+  border-color: #ff8a98;
+  color: #fff5f6;
+}
+
+.reset-progress {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--stroke);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.reset-hint {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 0.8rem;
 }
 
 .pill-fire {
@@ -511,10 +565,15 @@ body {
 .xp-pop {
   position: absolute;
   right: 0;
-  top: -1.4rem;
+  top: -1.55rem;
   color: var(--gold);
   font-weight: 900;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  background: #14203a;
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--stroke));
+  border-radius: 8px;
+  padding: 0.15rem 0.45rem;
 }
 
 .hud-icons {
@@ -952,14 +1011,10 @@ body {
   width: 100%;
 }
 
-.staff-notation.staff-single {
-  width: min(100%, 34rem);
-  margin-inline: auto;
-}
-
+.staff-notation.staff-single,
 .staff-notation.staff-phrase {
-  width: min(100%, 56rem);
   margin-inline: auto;
+  display: block;
 }
 
 .staff-notation svg {

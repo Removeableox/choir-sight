@@ -23,6 +23,7 @@ interface SettingsDrawerProps {
   setPhraseLength?: (v: 4 | 6) => void
   freePlay?: boolean
   allowChromatic: boolean
+  onResetProgress?: () => void
   onClose: () => void
 }
 
@@ -138,6 +139,28 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
                 onChange={(e) => props.setChromatic(e.target.checked)}
               />
             </label>
+          )}
+          {props.onResetProgress && (
+            <div className="reset-progress">
+              <p className="reset-hint">Clear XP, levels, trophies, and daily streak.</p>
+              <button
+                type="button"
+                className="btn-game danger"
+                data-testid="reset-progress"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'Reset all progress? This clears XP, stars, trophies, and unlocks.',
+                    )
+                  ) {
+                    props.onResetProgress?.()
+                    props.onClose()
+                  }
+                }}
+              >
+                Reset progress
+              </button>
+            </div>
           )}
         </div>
       </aside>

@@ -58,17 +58,26 @@ export function StaffNotation({
       if (cancelled || !hostRef.current) return
 
       const noteCount = Math.max(1, pitches.length)
-      // Phrase fills the card; single note is a larger centered measure (hero staff)
-      const scale = layout === 'single' ? 1.22 : 1.12
-      const drawWidth =
+      // ~1.85× single / ~1.4× phrase; single measure is tight so notation fills the SVG
+      const preferScale = layout === 'single' ? 1.85 : 1.4
+      const maxLogical = Math.max(180, Math.floor((availWidth - 4) / preferScale))
+      const logicalW =
         layout === 'single'
-          ? Math.min(560, Math.max(360, Math.round(availWidth * 0.7)))
-          : Math.max(300, Math.round(availWidth * 0.96))
-      const height = Math.round((layout === 'single' ? 200 : 188) * scale)
-      const staveY = Math.round((layout === 'single' ? 36 : 32) * scale)
+          ? Math.min(210, Math.max(180, Math.round(maxLogical * 0.42)))
+          : Math.min(maxLogical, Math.max(240, maxLogical))
+      const scale = Math.min(preferScale, (availWidth - 4) / logicalW)
+      const logicalH = layout === 'single' ? 128 : 138
+      const staveY = layout === 'single' ? 22 : 24
+      const drawWidth = Math.round(logicalW * scale)
+      const height = Math.round(logicalH * scale)
 
       host.innerHTML = ''
-      host.style.width = '100%'
+      host.style.width = `${drawWidth}px`
+      host.style.maxWidth = '100%'
+      host.style.marginLeft = 'auto'
+      host.style.marginRight = 'auto'
+      host.style.display = 'block'
+
       const renderer = new Renderer(host, Renderer.Backends.SVG)
       renderer.resize(drawWidth, height)
       const context = renderer.getContext()
@@ -76,8 +85,8 @@ export function StaffNotation({
       context.scale(scale, scale)
 
       const clefInfo = vexClef(clef)
-      const staveW = drawWidth / scale - 20
-      const stave = new Stave(10, staveY / scale, staveW)
+      const staveW = logicalW - 14
+      const stave = new Stave(7, staveY, staveW)
       if (clefInfo.annotation) {
         stave.addClef(clefInfo.clef, 'default', clefInfo.annotation)
       } else {
@@ -114,9 +123,13 @@ export function StaffNotation({
           return note
         })
 
-        // Leave room for clef + key signature, then stretch notes across the rest
-        const reserved = layout === 'single' ? 118 : 100 + Math.min(24, keyDef.accidentals.length * 8)
-        const noteArea = Math.max(layout === 'single' ? 110 : 200, staveW - reserved)
+        const reserved =
+          layout === 'single' ? 88 : 88 + Math.min(24, keyDef.accidentals.length * 8)
+        // Single: keep the note near the visual center of the short measure
+        const noteArea = Math.max(
+          layout === 'single' ? 70 : 170,
+          layout === 'single' ? Math.round((staveW - reserved) * 0.55) : staveW - reserved,
+        )
         const voice = new Voice({ numBeats: noteCount, beatValue: 4 })
         voice.setStrict(false)
         voice.addTickables(notes)
@@ -143,7 +156,7 @@ export function StaffNotation({
     >
       <div
         ref={hostRef}
-        className={`staff-notation mx-auto ${layout === 'single' ? 'staff-single' : 'staff-phrase'}`}
+        className={`staff-notation ${layout === 'single' ? 'staff-single' : 'staff-phrase'}`}
       />
     </div>
   )
@@ -161,6 +174,7 @@ function finalizeSvg(host: HTMLDivElement, drawWidth: number, height: number): v
   svg.style.height = 'auto'
   svg.style.display = 'block'
   svg.style.maxWidth = '100%'
+  svg.style.marginInline = 'auto'
 }
 
 function extractAccidental(vexKey: string): string | null {

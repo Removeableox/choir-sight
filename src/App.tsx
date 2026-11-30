@@ -64,9 +64,10 @@ export default function App() {
         ...cfg,
       })
     }
-    // After scoring, advance the musical card
+    // After scoring, advance the musical card (demo scoreLock can pause this)
     if (pendingAdvance.current) {
       pendingAdvance.current = false
+      if (practice.pauseAdvance) return
       const t = window.setTimeout(() => practice.nextCard(), 280)
       return () => window.clearTimeout(t)
     }
@@ -146,6 +147,7 @@ export default function App() {
             onDaily={startDaily}
             onFree={startFree}
             onTrophies={() => setShowTrophies(true)}
+            onSettings={() => game.setSettingsOpen(true)}
             onToggleUnlockAll={game.toggleUnlockAll}
           />
         </div>
@@ -181,6 +183,19 @@ export default function App() {
           )}
 
           <section className="staff-stage panel-sheet" data-testid="staff-panel">
+            {game.xpPop && (
+              <div className="staff-float-pop" data-testid="staff-xp-pop">
+                {game.xpPop.tier === 'virtuoso'
+                  ? 'Instant'
+                  : game.xpPop.tier === 'lockedIn'
+                    ? 'Locked In'
+                    : game.xpPop.tier === 'assisted'
+                      ? 'Assisted'
+                      : 'Steady'}{' '}
+                +{game.xpPop.xp}
+                {game.xpPop.mult > 1 ? ` ×${game.xpPop.mult}` : ''}
+              </div>
+            )}
             <div className="staff-meta">
               <span>
                 {practice.resolvedKey.label}
@@ -351,6 +366,7 @@ export default function App() {
             game.run?.mode === 'free' ||
             !!getLevel(game.activeLevel?.id ?? 0)?.chromatic
           }
+          onResetProgress={game.resetProgress}
           onClose={() => game.setSettingsOpen(false)}
         />
       )}

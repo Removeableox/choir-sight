@@ -1,4 +1,4 @@
-import { Calendar, Flame, Lock, Map, Play, Star, Unlock } from 'lucide-react'
+import { Calendar, Flame, Lock, Map, Play, Settings, Star, Unlock } from 'lucide-react'
 import type { LevelConfig, PlayerProgress } from '../../lib/game'
 import { rankFromXp, utcDateKey, xpProgressInLevel } from '../../lib/game'
 
@@ -10,6 +10,7 @@ interface HomeViewProps {
   onDaily: () => void
   onFree: () => void
   onTrophies: () => void
+  onSettings?: () => void
   onToggleUnlockAll: () => void
 }
 
@@ -21,6 +22,7 @@ export function HomeView({
   onDaily,
   onFree,
   onTrophies,
+  onSettings,
   onToggleUnlockAll,
 }: HomeViewProps) {
   const rank = rankFromXp(progress.xp)
@@ -80,6 +82,11 @@ export function HomeView({
         <button type="button" className="btn-game" onClick={onTrophies} data-testid="open-trophies">
           <Star size={18} /> Trophies
         </button>
+        {onSettings && (
+          <button type="button" className="btn-game" onClick={onSettings} data-testid="open-settings-home">
+            <Settings size={18} /> Settings
+          </button>
+        )}
       </section>
 
       <section className="panel-game level-map" data-testid="level-map">
