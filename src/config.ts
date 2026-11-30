@@ -27,12 +27,11 @@ export const supabaseConfig = {
 }
 
 /**
- * Google OAuth is opt-in. Keep false until the Google provider is enabled in
- * Supabase Auth (otherwise users hit a raw "Unsupported provider" JSON page).
- * Set VITE_ENABLE_GOOGLE=true at build time to show the button.
+ * Google OAuth. Default true (provider enabled on this project).
+ * Set VITE_ENABLE_GOOGLE=false to hide the button again.
  */
 const envGoogle = (import.meta.env.VITE_ENABLE_GOOGLE as string | undefined)?.trim().toLowerCase()
-export const enableGoogle = envGoogle === '1' || envGoogle === 'true' || envGoogle === 'yes'
+export const enableGoogle = !(envGoogle === '0' || envGoogle === 'false' || envGoogle === 'no')
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseConfig.url && supabaseConfig.anonKey)
