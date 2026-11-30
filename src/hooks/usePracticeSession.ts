@@ -29,6 +29,7 @@ import type {
   Pitch,
 } from '../lib/music/types'
 import { createMicDetector, type MicPermissionState } from '../lib/pitch/micDetector'
+import { pitchFromName } from '../lib/music/pitch'
 
 export interface SessionStats {
   completed: number
@@ -63,6 +64,8 @@ declare global {
       enableMicUi: () => void
       /** Lock + score the current card so HUD score/pips/XP update immediately. */
       scoreLock: (opts?: DemoScoreLockOpts) => void
+      /** Force the current single-note card to a named pitch (e.g. "D3"). */
+      setCardPitch: (name: string) => void
       getState: () => {
         target: string
         detectedName: string | null
@@ -516,6 +519,24 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
           octaveSlip: slip,
         })
       },
+      setCardPitch: (name: string) => {
+        const pitch = pitchFromName(name)
+        setMode('single')
+        setPhrase([])
+        setPhraseIndex(0)
+        setCurrentPitch(pitch)
+        setChords([harmonizeNote(pitch, partId, keyRef.current)])
+        setAssistedThisCard(false)
+        setLocked(false)
+        setHoldMs(0)
+        setOctaveSlip(false)
+        setCoaching(null)
+        setCentsOff(null)
+        setDetectedName(null)
+        targetRef.current = pitch
+        cardStartRef.current = performance.now()
+        demoOverrideRef.current = null
+      },
       getState: () => ({
         target: targetRef.current.name,
         detectedName,
@@ -528,7 +549,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     return () => {
       delete window.__choirSightDemo
     }
-  }, [applyMatchSample, detectedName, locked, octaveSlip, coaching, pauseAdvance])
+  }, [applyMatchSample, detectedName, locked, octaveSlip, coaching, pauseAdvance, partId])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

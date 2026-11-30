@@ -256,12 +256,13 @@ export default function App() {
               )}
               <button
                 type="button"
-                className="btn-game"
+                className="btn-game btn-skip"
                 onClick={() => {
                   game.skipCard()
                   practice.nextCard()
                 }}
                 title="N / →"
+                data-testid="skip-card"
               >
                 <SkipForward size={16} /> Skip
               </button>

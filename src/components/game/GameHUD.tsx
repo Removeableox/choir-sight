@@ -100,12 +100,8 @@ export function GameHUD({
             <Flame size={16} />
             <strong>×{Math.max(1, run.combo)}</strong>
           </div>
-          {xpPop && (
-            <div className="xp-pop" data-testid="xp-pop">
-              {tierLabel(xpPop.tier)} +{xpPop.xp}
-              {xpPop.mult > 1 ? ` ×${xpPop.mult}` : ''}
-            </div>
-          )}
+          {/* XP pop lives on the staff card only — avoid a duplicate HUD badge */}
+          {xpPop ? <span className="sr-only" data-testid="xp-pop">{tierLabel(xpPop.tier)} +{xpPop.xp}</span> : null}
         </div>
       </div>
 

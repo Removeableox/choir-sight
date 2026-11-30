@@ -95,7 +95,7 @@ body {
   justify-content: center;
   /* Hug the staff — no tall empty ivory */
   min-height: 0;
-  padding-block: 0.15rem 0.25rem;
+  padding: 0.2rem 0.35rem 0.3rem;
 }
 
 .staff-stage .staff-wrap {
@@ -107,6 +107,19 @@ body {
 
 .staff-stage .staff-meta {
   width: 100%;
+  padding-bottom: 0.15rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .staff-float-pop {
@@ -696,7 +709,7 @@ body {
 
 .action-pad {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 0.5rem;
   align-content: start;
   align-self: start;
@@ -708,6 +721,20 @@ body {
   justify-content: center;
   align-self: start;
   width: 100%;
+}
+
+/* Never leave Skip orphaned alone on a half-row */
+.action-pad .btn-skip {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 860px) {
+  .action-pad {
+    grid-template-columns: repeat(auto-fit, minmax(6.75rem, 1fr));
+  }
+  .action-pad .btn-skip {
+    grid-column: auto;
+  }
 }
 
 .mic-pad {

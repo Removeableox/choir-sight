@@ -44,4 +44,8 @@ describe('notation helpers', () => {
     expect(pitchToVexKey(pitchFromName('F2'), 'bass', KEYS.C)).toBe('f/2')
     expect(pitchToVexKey(pitchFromName('G5'), 'treble', KEYS.C)).toBe('g/5')
   })
+
+  it('places D3 on the middle line of the bass staff (G2 B2 D3 F3 A3)', () => {
+    expect(pitchToVexKey(pitchFromName('D3'), 'bass', KEYS.C)).toBe('d/3')
+  })
 })

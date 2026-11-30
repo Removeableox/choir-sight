@@ -4,6 +4,11 @@ import type { ClefId, KeyDefinition, Pitch } from '../lib/music/types'
 
 export type NoteHighlight = 'none' | 'active' | 'locked' | 'miss'
 
+/** VexFlow default distance between staff lines (px in the viewBox). */
+export const VF_LINE_SPACING = 10
+/** Five-line staff span in viewBox units (4 gaps). */
+export const VF_STAFF_SPAN = VF_LINE_SPACING * 4
+
 interface StaffNotationProps {
   pitches: Pitch[]
   clef: ClefId
@@ -11,7 +16,7 @@ interface StaffNotationProps {
   activeIndex?: number
   highlights?: NoteHighlight[]
   className?: string
-  /** single = centered compact measure; phrase = wide fill */
+  /** single = centered measure; phrase = fill card width */
   layout?: 'single' | 'phrase'
 }
 
@@ -20,6 +25,30 @@ function highlightColor(h: NoteHighlight): string | null {
   if (h === 'locked') return '#1f7a4c'
   if (h === 'miss') return '#a33b3b'
   return null
+}
+
+/**
+ * CSS width for the notation host:
+ * - single: 55–65% of card (min ~420px on desktop, nearly full width on mobile)
+ * - phrase: full width minus a little padding
+ */
+export function staffCssWidth(availWidth: number, layout: 'single' | 'phrase'): number {
+  if (layout === 'phrase') {
+    return Math.max(200, Math.round(availWidth - 8))
+  }
+  if (availWidth < 420) {
+    return Math.max(200, Math.round(availWidth - 12))
+  }
+  const pct = Math.round(availWidth * 0.6)
+  return Math.min(availWidth - 8, Math.max(420, pct))
+}
+
+/** Target rendered line spacing from available width. */
+export function targetLineSpacing(availWidth: number): number {
+  if (availWidth >= 900) return 16
+  if (availWidth >= 600) return 14
+  if (availWidth >= 400) return 11
+  return 10
 }
 
 export function StaffNotation({
@@ -58,35 +87,33 @@ export function StaffNotation({
       if (cancelled || !hostRef.current) return
 
       const noteCount = Math.max(1, pitches.length)
-      // ~1.85× single / ~1.4× phrase; single measure is tight so notation fills the SVG
-      const preferScale = layout === 'single' ? 1.85 : 1.4
-      const maxLogical = Math.max(180, Math.floor((availWidth - 4) / preferScale))
-      const logicalW =
-        layout === 'single'
-          ? Math.min(210, Math.max(180, Math.round(maxLogical * 0.42)))
-          : Math.min(maxLogical, Math.max(240, maxLogical))
-      const scale = Math.min(preferScale, (availWidth - 4) / logicalW)
-      const logicalH = layout === 'single' ? 128 : 138
-      const staveY = layout === 'single' ? 22 : 24
-      const drawWidth = Math.round(logicalW * scale)
-      const height = Math.round(logicalH * scale)
+      const cssW = staffCssWidth(availWidth, layout)
+      const spacingPx = targetLineSpacing(availWidth)
+      // Render in viewBox units so CSS width ⇒ spacingPx between lines
+      const scale = spacingPx / VF_LINE_SPACING
+      const logicalW = Math.max(160, Math.round(cssW / scale))
+      // ~0.55 staff-height headroom above/below — enough for ledger lines,
+      // keeps card height ≤ ~2.6× the rendered five-line span.
+      const headroom = Math.round(VF_STAFF_SPAN * 0.55)
+      const staveY = headroom
+      const logicalH = headroom + VF_STAFF_SPAN + headroom
 
       host.innerHTML = ''
-      host.style.width = `${drawWidth}px`
       host.style.maxWidth = '100%'
       host.style.marginLeft = 'auto'
       host.style.marginRight = 'auto'
       host.style.display = 'block'
 
       const renderer = new Renderer(host, Renderer.Backends.SVG)
-      renderer.resize(drawWidth, height)
+      // Draw in viewBox units; CSS scale is applied afterward (VexFlow resize
+      // may stomp container width, so we re-apply cssW in finalizeSvg).
+      renderer.resize(logicalW, logicalH)
       const context = renderer.getContext()
       context.setFont('Source Sans 3', 10)
-      context.scale(scale, scale)
 
       const clefInfo = vexClef(clef)
-      const staveW = logicalW - 14
-      const stave = new Stave(7, staveY, staveW)
+      const staveW = logicalW - 12
+      const stave = new Stave(6, staveY, staveW)
       if (clefInfo.annotation) {
         stave.addClef(clefInfo.clef, 'default', clefInfo.annotation)
       } else {
@@ -124,11 +151,10 @@ export function StaffNotation({
         })
 
         const reserved =
-          layout === 'single' ? 88 : 88 + Math.min(24, keyDef.accidentals.length * 8)
-        // Single: keep the note near the visual center of the short measure
+          layout === 'single' ? 92 : 90 + Math.min(24, keyDef.accidentals.length * 8)
         const noteArea = Math.max(
-          layout === 'single' ? 70 : 170,
-          layout === 'single' ? Math.round((staveW - reserved) * 0.55) : staveW - reserved,
+          layout === 'single' ? 80 : 180,
+          staveW - reserved,
         )
         const voice = new Voice({ numBeats: noteCount, beatValue: 4 })
         voice.setStrict(false)
@@ -137,7 +163,12 @@ export function StaffNotation({
         voice.draw(context, stave)
       }
 
-      finalizeSvg(host, drawWidth, height)
+      // Expose metrics for Playwright assertions
+      host.dataset.lineSpacing = String(spacingPx)
+      host.dataset.staffSpan = String(VF_STAFF_SPAN * scale)
+      host.dataset.cssWidth = String(cssW)
+
+      finalizeSvg(host, logicalW, logicalH, cssW)
     })()
 
     return () => {
@@ -157,21 +188,33 @@ export function StaffNotation({
       <div
         ref={hostRef}
         className={`staff-notation ${layout === 'single' ? 'staff-single' : 'staff-phrase'}`}
+        data-testid="staff-host"
       />
     </div>
   )
 }
 
-/** Responsive SVG: viewBox + CSS sizing (never height="auto" attribute). */
-function finalizeSvg(host: HTMLDivElement, drawWidth: number, height: number): void {
+/**
+ * Responsive SVG: keep a crisp viewBox, then stretch to cssWidth so
+ * line spacing = VF_LINE_SPACING × (cssWidth / viewBoxWidth).
+ */
+function finalizeSvg(
+  host: HTMLDivElement,
+  drawWidth: number,
+  height: number,
+  cssW: number,
+): void {
   const svg = host.querySelector('svg')
   if (!svg) return
+  const cssH = Math.round(height * (cssW / drawWidth))
+  host.style.width = `${cssW}px`
+  host.style.height = `${cssH}px`
   svg.setAttribute('viewBox', `0 0 ${drawWidth} ${height}`)
   svg.removeAttribute('width')
   svg.removeAttribute('height')
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
-  svg.style.width = '100%'
-  svg.style.height = 'auto'
+  svg.style.width = `${cssW}px`
+  svg.style.height = `${cssH}px`
   svg.style.display = 'block'
   svg.style.maxWidth = '100%'
   svg.style.marginInline = 'auto'
