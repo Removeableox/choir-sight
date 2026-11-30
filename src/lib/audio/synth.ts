@@ -19,6 +19,24 @@ export async function ensureAudioRunning(): Promise<AudioContext> {
   return ctx
 }
 
+/** Per-part gain so soprano isn't piercing against lower voices. */
+function partGainWeight(part: PartId): number {
+  switch (part) {
+    case 'soprano':
+      return 0.72
+    case 'alto':
+      return 0.9
+    case 'tenor':
+      return 1.0
+    case 'bass':
+      return 1.05
+  }
+}
+
+/**
+ * Warm Rhodes / organ-pad voice: filtered saw + triangle blend,
+ * gentle attack/release, low-pass to keep choir soft.
+ */
 function softPadVoice(
   ctx: AudioContext,
   destination: AudioNode,
@@ -26,20 +44,32 @@ function softPadVoice(
   start: number,
   duration: number,
   gainLevel: number,
+  options: { attack?: number; release?: number } = {},
 ): void {
+  const attack = options.attack ?? 0.08
+  const release = options.release ?? 0.18
   const master = ctx.createGain()
-  master.gain.setValueAtTime(0, start)
-  master.gain.linearRampToValueAtTime(gainLevel, start + 0.06)
-  master.gain.setValueAtTime(gainLevel, start + duration - 0.12)
-  master.gain.linearRampToValueAtTime(0, start + duration)
+  master.gain.setValueAtTime(0.0001, start)
+  master.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainLevel), start + attack)
+  const sustainEnd = Math.max(start + attack + 0.05, start + duration - release)
+  master.gain.setValueAtTime(Math.max(0.0002, gainLevel), sustainEnd)
+  master.gain.exponentialRampToValueAtTime(0.0001, start + duration)
   master.connect(destination)
 
-  // Warm EP / choir-ish pad: sine + soft triangle + quiet 5th harmonic
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  // Soften highs especially for higher pitches
+  const cutoff = Math.min(2400, Math.max(700, frequency * 4.2))
+  filter.frequency.setValueAtTime(cutoff, start)
+  filter.Q.value = 0.7
+  filter.connect(master)
+
   const partials: Array<{ type: OscillatorType; ratio: number; amp: number }> = [
-    { type: 'sine', ratio: 1, amp: 0.55 },
-    { type: 'triangle', ratio: 1, amp: 0.22 },
-    { type: 'sine', ratio: 2, amp: 0.12 },
-    { type: 'sine', ratio: 3, amp: 0.06 },
+    { type: 'triangle', ratio: 1, amp: 0.42 },
+    { type: 'sawtooth', ratio: 1, amp: 0.18 },
+    { type: 'sine', ratio: 1, amp: 0.35 },
+    { type: 'sine', ratio: 2, amp: 0.1 },
+    { type: 'sine', ratio: 3, amp: 0.04 },
   ]
 
   for (const p of partials) {
@@ -49,9 +79,162 @@ function softPadVoice(
     osc.frequency.setValueAtTime(frequency * p.ratio, start)
     g.gain.value = p.amp
     osc.connect(g)
-    g.connect(master)
+    g.connect(filter)
     osc.start(start)
-    osc.stop(start + duration + 0.02)
+    osc.stop(start + duration + 0.05)
+  }
+}
+
+interface SustainedVoice {
+  oscs: OscillatorNode[]
+  gains: GainNode[]
+  filter: BiquadFilterNode
+  master: GainNode
+}
+
+/**
+ * Hands-free sustained choir: soft fade-in, crossfade chord changes,
+ * and mute/pause without abrupt cuts.
+ */
+export class SustainedChoir {
+  private bus: GainNode | null = null
+  private voices: SustainedVoice[] = []
+  private muted = false
+  private volume = 0.28
+  private playing = false
+
+  async start(
+    chord: HarmonizedChord,
+    userPart: PartId,
+    volume = 0.28,
+  ): Promise<void> {
+    const ctx = await ensureAudioRunning()
+    this.volume = volume
+    if (!this.bus) {
+      this.bus = ctx.createGain()
+      this.bus.gain.value = this.muted ? 0.0001 : 1
+      this.bus.connect(ctx.destination)
+    }
+    await this.transitionTo(chord, userPart, volume, true)
+    this.playing = true
+  }
+
+  async transitionTo(
+    chord: HarmonizedChord,
+    userPart: PartId,
+    volume = this.volume,
+    softAttack = false,
+  ): Promise<void> {
+    const ctx = await ensureAudioRunning()
+    if (!this.bus) {
+      this.bus = ctx.createGain()
+      this.bus.gain.value = this.muted ? 0.0001 : 1
+      this.bus.connect(ctx.destination)
+    }
+    this.volume = volume
+    const now = ctx.currentTime
+    const fadeOut = 0.12
+    const fadeIn = softAttack ? 0.22 : 0.16
+
+    // Fade out existing voices
+    for (const v of this.voices) {
+      try {
+        v.master.gain.cancelScheduledValues(now)
+        v.master.gain.setValueAtTime(Math.max(0.0001, v.master.gain.value), now)
+        v.master.gain.exponentialRampToValueAtTime(0.0001, now + fadeOut)
+        for (const osc of v.oscs) {
+          osc.stop(now + fadeOut + 0.05)
+        }
+      } catch {
+        /* already stopped */
+      }
+    }
+    this.voices = []
+
+    const parts = otherParts(userPart)
+    const base = volume / Math.max(1, parts.length)
+
+    for (const part of parts) {
+      const freq = midiToFrequency(chord.voices[part].midi)
+      const level = base * partGainWeight(part)
+      const master = ctx.createGain()
+      master.gain.setValueAtTime(0.0001, now)
+      master.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), now + fadeIn)
+      master.connect(this.bus)
+
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = Math.min(2200, Math.max(650, freq * 4))
+      filter.Q.value = 0.65
+      filter.connect(master)
+
+      const oscs: OscillatorNode[] = []
+      const gains: GainNode[] = []
+      const partials: Array<{ type: OscillatorType; ratio: number; amp: number }> = [
+        { type: 'triangle', ratio: 1, amp: 0.4 },
+        { type: 'sawtooth', ratio: 1, amp: 0.16 },
+        { type: 'sine', ratio: 1, amp: 0.38 },
+        { type: 'sine', ratio: 2, amp: 0.09 },
+      ]
+      for (const p of partials) {
+        const osc = ctx.createOscillator()
+        const g = ctx.createGain()
+        osc.type = p.type
+        osc.frequency.value = freq * p.ratio
+        g.gain.value = p.amp
+        osc.connect(g)
+        g.connect(filter)
+        osc.start(now)
+        oscs.push(osc)
+        gains.push(g)
+      }
+      this.voices.push({ oscs, gains, filter, master })
+    }
+    this.playing = true
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted
+    const ctx = sharedCtx
+    if (!ctx || !this.bus) return
+    const now = ctx.currentTime
+    this.bus.gain.cancelScheduledValues(now)
+    this.bus.gain.setValueAtTime(Math.max(0.0001, this.bus.gain.value), now)
+    this.bus.gain.exponentialRampToValueAtTime(muted ? 0.0001 : 1, now + 0.12)
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume
+  }
+
+  isPlaying(): boolean {
+    return this.playing && this.voices.length > 0
+  }
+
+  isMuted(): boolean {
+    return this.muted
+  }
+
+  stop(fade = 0.15): void {
+    const ctx = sharedCtx
+    if (!ctx) {
+      this.voices = []
+      this.playing = false
+      return
+    }
+    const now = ctx.currentTime
+    for (const v of this.voices) {
+      try {
+        v.master.gain.cancelScheduledValues(now)
+        v.master.gain.setValueAtTime(Math.max(0.0001, v.master.gain.value), now)
+        v.master.gain.exponentialRampToValueAtTime(0.0001, now + fade)
+        for (const osc of v.oscs) osc.stop(now + fade + 0.05)
+      } catch {
+        /* ignore */
+      }
+    }
+    this.voices = []
+    this.playing = false
   }
 }
 
@@ -115,12 +298,12 @@ export async function playPhraseHint(pitches: Pitch[], volume = 0.38): Promise<v
   }
 }
 
-/** Play the other three SATB parts as a soft choir pad chord. */
+/** One-shot choir chord (Replay Choir). */
 export async function playChoirChord(
   chord: HarmonizedChord,
   userPart: PartId,
   volume = 0.28,
-  duration = 1.4,
+  duration = 1.6,
 ): Promise<void> {
   const ctx = await ensureAudioRunning()
   const now = ctx.currentTime + 0.02
@@ -128,11 +311,19 @@ export async function playChoirChord(
   const perVoice = volume / Math.max(1, parts.length)
   for (const part of parts) {
     const pitch = chord.voices[part]
-    softPadVoice(ctx, ctx.destination, midiToFrequency(pitch.midi), now, duration, perVoice)
+    softPadVoice(
+      ctx,
+      ctx.destination,
+      midiToFrequency(pitch.midi),
+      now,
+      duration,
+      perVoice * partGainWeight(part),
+      { attack: 0.1, release: 0.25 },
+    )
   }
 }
 
-/** Play a full phrase of choir chords, advancing with the phrase tempo. */
+/** Play a full phrase of choir chords. */
 export async function playChoirPhrase(
   chords: HarmonizedChord[],
   userPart: PartId,
@@ -151,7 +342,8 @@ export async function playChoirPhrase(
         midiToFrequency(chord.voices[part].midi),
         t,
         noteDuration * 0.95,
-        perVoice,
+        perVoice * partGainWeight(part),
+        { attack: 0.08, release: 0.2 },
       )
     }
     t += noteDuration
@@ -162,7 +354,7 @@ export async function playChoirPhrase(
 export async function playSuccessChime(volume = 0.25): Promise<void> {
   const ctx = await ensureAudioRunning()
   const now = ctx.currentTime + 0.01
-  const freqs = [523.25, 659.25, 783.99] // C5 E5 G5
+  const freqs = [523.25, 659.25, 783.99]
   freqs.forEach((f, i) => {
     pianoTone(ctx, ctx.destination, f, now + i * 0.06, 0.35, volume * (1 - i * 0.15))
   })
@@ -187,3 +379,5 @@ export function tonicMidiForPart(
   }
   return best
 }
+
+export { partGainWeight }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { vexClef, vexKeySignature, pitchToVexKey } from '../lib/music/notation'
 import type { ClefId, KeyDefinition, Pitch } from '../lib/music/types'
 
@@ -8,11 +8,11 @@ interface StaffNotationProps {
   pitches: Pitch[]
   clef: ClefId
   keyDef: KeyDefinition
-  /** Index of the currently active note in phrase mode; -1 for none */
   activeIndex?: number
-  /** Highlight state per index (optional); falls back to activeIndex */
   highlights?: NoteHighlight[]
   className?: string
+  /** single = centered compact measure; phrase = wide fill */
+  layout?: 'single' | 'phrase'
 }
 
 function highlightColor(h: NoteHighlight): string | null {
@@ -29,31 +29,55 @@ export function StaffNotation({
   activeIndex = 0,
   highlights,
   className = '',
+  layout = 'phrase',
 }: StaffNotationProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const [availWidth, setAvailWidth] = useState(0)
 
   useEffect(() => {
-    const el = containerRef.current
+    const el = wrapRef.current
     if (!el) return
+    const update = () => {
+      const w = el.clientWidth
+      if (w > 0) setAvailWidth(w)
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host || availWidth < 40) return
     let cancelled = false
 
     void (async () => {
       const { Accidental, Formatter, Renderer, Stave, StaveNote, Voice } = await import('vexflow')
-      if (cancelled || !containerRef.current) return
-      const host = containerRef.current
-      host.innerHTML = ''
+      if (cancelled || !hostRef.current) return
 
-      const width = Math.min(720, Math.max(320, host.clientWidth || 560))
-      const height = 160
+      const noteCount = Math.max(1, pitches.length)
+      // Phrase fills ~90% of the card; single note is a compact centered measure
+      const drawWidth =
+        layout === 'single'
+          ? Math.min(360, Math.max(280, Math.round(availWidth * 0.42)))
+          : Math.max(300, Math.round(availWidth * 0.9))
+      const height = 210
+      const staveY = 46
+
+      host.innerHTML = ''
+      host.style.width = '100%'
       const renderer = new Renderer(host, Renderer.Backends.SVG)
-      renderer.resize(width, height)
+      renderer.resize(drawWidth, height)
       const context = renderer.getContext()
       context.setFont('Source Sans 3', 10)
 
       const clefInfo = vexClef(clef)
-      const stave = new Stave(16, 24, width - 32)
+      const staveW = drawWidth - 20
+      const stave = new Stave(10, staveY, staveW)
       if (clefInfo.annotation) {
-        stave.addClef(clefInfo.clef, undefined, clefInfo.annotation)
+        stave.addClef(clefInfo.clef, 'default', clefInfo.annotation)
       } else {
         stave.addClef(clefInfo.clef)
       }
@@ -61,54 +85,80 @@ export function StaffNotation({
       stave.setStyle({ strokeStyle: '#2a2a28', fillStyle: '#2a2a28' })
       stave.setContext(context).draw()
 
-      if (pitches.length === 0) return
+      if (pitches.length > 0) {
+        const notes = pitches.map((p, i) => {
+          const key = pitchToVexKey(p, clef, keyDef)
+          const note = new StaveNote({
+            keys: [key],
+            duration: 'q',
+            clef: clefInfo.clef,
+            autoStem: true,
+          })
 
-      const notes = pitches.map((p, i) => {
-        const key = pitchToVexKey(p, clef, keyDef)
-        const note = new StaveNote({
-          keys: [key],
-          duration: 'q',
-          clef: clefInfo.clef,
-          autoStem: true,
+          const accidental = extractAccidental(key)
+          if (accidental && needsPrintedAccidental(p, keyDef)) {
+            note.addModifier(new Accidental(accidental))
+          }
+
+          const h: NoteHighlight =
+            highlights?.[i] ??
+            (i === activeIndex ? 'active' : i < activeIndex ? 'locked' : 'none')
+          const color = highlightColor(h)
+          if (color) {
+            note.setStyle({ fillStyle: color, strokeStyle: color })
+          } else {
+            note.setStyle({ fillStyle: '#1c1c1a', strokeStyle: '#1c1c1a' })
+          }
+          return note
         })
 
-        const accidental = extractAccidental(key)
-        if (accidental && needsPrintedAccidental(p, keyDef)) {
-          note.addModifier(new Accidental(accidental))
-        }
+        // Leave room for clef + key signature, then stretch notes across the rest
+        const reserved = layout === 'single' ? 118 : 100 + Math.min(24, keyDef.accidentals.length * 8)
+        const noteArea = Math.max(layout === 'single' ? 110 : 200, staveW - reserved)
+        const voice = new Voice({ numBeats: noteCount, beatValue: 4 })
+        voice.setStrict(false)
+        voice.addTickables(notes)
+        new Formatter().joinVoices([voice]).format([voice], noteArea)
+        voice.draw(context, stave)
+      }
 
-        const h: NoteHighlight =
-          highlights?.[i] ??
-          (i === activeIndex ? 'active' : i < activeIndex ? 'locked' : 'none')
-        const color = highlightColor(h)
-        if (color) {
-          note.setStyle({ fillStyle: color, strokeStyle: color })
-        } else {
-          note.setStyle({ fillStyle: '#1c1c1a', strokeStyle: '#1c1c1a' })
-        }
-        return note
-      })
-
-      const voice = new Voice({ numBeats: pitches.length, beatValue: 4 })
-      voice.setStrict(false)
-      voice.addTickables(notes)
-      new Formatter().joinVoices([voice]).format([voice], width - 120)
-      voice.draw(context, stave)
+      finalizeSvg(host, drawWidth, height)
     })()
 
     return () => {
       cancelled = true
     }
-  }, [pitches, clef, keyDef, activeIndex, highlights])
+  }, [availWidth, pitches, clef, keyDef, activeIndex, highlights, layout])
 
   return (
     <div
-      ref={containerRef}
-      className={`staff-notation w-full overflow-hidden ${className}`}
+      ref={wrapRef}
+      className={`staff-wrap w-full ${className}`}
+      data-testid="staff-notation"
+      data-layout={layout}
       role="img"
       aria-label="Musical staff with practice notes"
-    />
+    >
+      <div
+        ref={hostRef}
+        className={`staff-notation mx-auto ${layout === 'single' ? 'staff-single' : 'staff-phrase'}`}
+      />
+    </div>
   )
+}
+
+/** Responsive SVG: viewBox + CSS sizing (never height="auto" attribute). */
+function finalizeSvg(host: HTMLDivElement, drawWidth: number, height: number): void {
+  const svg = host.querySelector('svg')
+  if (!svg) return
+  svg.setAttribute('viewBox', `0 0 ${drawWidth} ${height}`)
+  svg.removeAttribute('width')
+  svg.removeAttribute('height')
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+  svg.style.width = '100%'
+  svg.style.height = 'auto'
+  svg.style.display = 'block'
+  svg.style.maxWidth = '100%'
 }
 
 function extractAccidental(vexKey: string): string | null {

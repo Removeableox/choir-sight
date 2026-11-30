@@ -1,3 +1,4 @@
+import { MidiMedianSmoother, RMS_NOISE_FLOOR } from './smoothing'
 import { detectPitchYin } from './yin'
 
 export type MicPermissionState = 'idle' | 'requesting' | 'granted' | 'denied' | 'error'
@@ -19,11 +20,15 @@ export interface MicDetector {
 
 /**
  * Live microphone pitch detector using AnalyserNode + YIN.
- * Tuned for 65–1200 Hz (bass through soprano).
+ * Tuned for 65–1200 Hz with RMS noise gate + median smoothing.
  */
 export function createMicDetector(
   onSample?: (sample: PitchSample) => void,
+  options: { rmsFloor?: number; medianWindow?: number } = {},
 ): MicDetector {
+  const rmsFloor = options.rmsFloor ?? RMS_NOISE_FLOOR
+  const smoother = new MidiMedianSmoother(options.medianWindow ?? 5)
+
   let audioCtx: AudioContext | null = null
   let stream: MediaStream | null = null
   let analyser: AnalyserNode | null = null
@@ -38,21 +43,21 @@ export function createMicDetector(
     timestamp: 0,
   }
 
-  // Smooth midi with a light exponential average when confident
-  let smoothMidi: number | null = null
+  // Light EMA on top of median for needle calm
+  let emaMidi: number | null = null
 
   const tick = () => {
     if (!analyser || !audioCtx) return
     const buf = new Float32Array(analyser.fftSize)
     analyser.getFloatTimeDomainData(buf)
 
-    // RMS gate — ignore silence
     let rms = 0
     for (let i = 0; i < buf.length; i++) rms += buf[i]! * buf[i]!
     rms = Math.sqrt(rms / buf.length)
 
-    if (rms < 0.008) {
-      smoothMidi = null
+    if (rms < rmsFloor) {
+      smoother.reset()
+      emaMidi = null
       latest = { frequency: null, midi: null, probability: 0, timestamp: performance.now() }
       onSample?.(latest)
       raf = requestAnimationFrame(tick)
@@ -67,18 +72,21 @@ export function createMicDetector(
     })
 
     if (result.frequency && result.probability > 0.7 && result.midi !== null) {
-      smoothMidi =
-        smoothMidi === null ? result.midi : smoothMidi * 0.65 + result.midi * 0.35
+      const med = smoother.push(result.midi)
+      if (med !== null) {
+        emaMidi = emaMidi === null ? med : emaMidi * 0.55 + med * 0.45
+      }
       latest = {
         frequency: result.frequency,
-        midi: smoothMidi,
+        midi: emaMidi,
         probability: result.probability,
         timestamp: performance.now(),
       }
     } else {
+      // Weak detection — don't reset immediately; let median decay via silence gate
       latest = {
         frequency: result.frequency,
-        midi: result.midi,
+        midi: emaMidi,
         probability: result.probability,
         timestamp: performance.now(),
       }
@@ -103,7 +111,6 @@ export function createMicDetector(
         })
         audioCtx = new AudioContext()
         analyser = audioCtx.createAnalyser()
-        // Large buffer helps low bass periods (F2 ≈ 87 Hz → period ~500 samples @ 44.1k)
         analyser.fftSize = 4096
         analyser.smoothingTimeConstant = 0
         source = audioCtx.createMediaStreamSource(stream)
@@ -133,7 +140,8 @@ export function createMicDetector(
       analyser = null
       stream = null
       audioCtx = null
-      smoothMidi = null
+      smoother.reset()
+      emaMidi = null
     },
     getLatest: () => latest,
     getPermission: () => permission,

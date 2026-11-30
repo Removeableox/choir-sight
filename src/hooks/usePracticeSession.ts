@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  SustainedChoir,
   playChoirChord,
   playChoirPhrase,
   playPhraseHint,
@@ -37,40 +38,30 @@ export interface SessionStats {
   assisted: number
 }
 
-export interface PracticeState {
-  partId: PartId
-  keyId: KeyId
-  resolvedKey: KeyDefinition
-  mode: ModeId
-  chromatic: boolean
-  phraseLength: 4 | 6
-  distractor: boolean
-  distractorVolume: number
-  showChordLabel: boolean
-  currentPitch: Pitch
-  phrase: PhraseNote[]
-  phraseIndex: number
-  chords: HarmonizedChord[]
-  currentChord: HarmonizedChord | null
-  stats: SessionStats
-  micPermission: MicPermissionState
-  micError: string | null
-  micEnabled: boolean
-  detectedName: string | null
-  centsOff: number | null
-  holdProgress: number
-  octaveSlip: boolean
-  coaching: string | null
-  locked: boolean
-  assistedThisCard: boolean
-}
-
 const initialStats: SessionStats = {
   completed: 0,
   streak: 0,
   avgLockSec: 0,
   octaveSlips: 0,
   assisted: 0,
+}
+
+export type DemoPitchMode = 'idle' | 'inTune' | 'octaveHigh' | 'locked'
+
+declare global {
+  interface Window {
+    __choirSightDemo?: {
+      setPitch: (mode: DemoPitchMode) => void
+      enableMicUi: () => void
+      getState: () => {
+        target: string
+        detectedName: string | null
+        locked: boolean
+        octaveSlip: boolean
+        coaching: string | null
+      }
+    }
+  }
 }
 
 export function usePracticeSession() {
@@ -83,6 +74,9 @@ export function usePracticeSession() {
   const [distractor, setDistractor] = useState(false)
   const [distractorVolume, setDistractorVolume] = useState(0.28)
   const [showChordLabel, setShowChordLabel] = useState(true)
+  const [choirMuted, setChoirMuted] = useState(false)
+  const [autoTonic, setAutoTonic] = useState(true)
+  const [headphonesDismissed, setHeadphonesDismissed] = useState(false)
 
   const [currentPitch, setCurrentPitch] = useState<Pitch>(() =>
     generateSingleNote('bass', resolveKey('C')),
@@ -102,8 +96,10 @@ export function usePracticeSession() {
   const [coaching, setCoaching] = useState<string | null>(null)
   const [locked, setLocked] = useState(false)
   const [assistedThisCard, setAssistedThisCard] = useState(false)
+  const [demoMicUi, setDemoMicUi] = useState(false)
 
   const detectorRef = useRef<ReturnType<typeof createMicDetector> | null>(null)
+  const choirRef = useRef(new SustainedChoir())
   const holdStartRef = useRef<number | null>(null)
   const cardStartRef = useRef<number>(performance.now())
   const lockTimesRef = useRef<number[]>([])
@@ -111,7 +107,9 @@ export function usePracticeSession() {
   const slippedThisNoteRef = useRef(false)
   const targetRef = useRef<Pitch>(currentPitch)
   const keyRef = useRef(resolvedKey)
-  const statsCompletedRef = useRef(0)
+  const audioUnlockedRef = useRef(false)
+  const skipAutoTonicOnceRef = useRef(true)
+  const demoOverrideRef = useRef<DemoPitchMode | null>(null)
 
   const activeTarget = useMemo(() => {
     if (mode === 'phrase' && phrase.length > 0) {
@@ -165,16 +163,37 @@ export function usePracticeSession() {
       slippedThisNoteRef.current = false
       advancingRef.current = false
       cardStartRef.current = performance.now()
+      demoOverrideRef.current = null
     },
     [chromatic],
   )
 
-  // Initial / dependency-driven regeneration
   useEffect(() => {
     const key = keyId === 'random' ? resolveKey('random') : resolveKey(keyId)
     setResolvedKey(key)
     buildCard(partId, key, mode, phraseLength)
   }, [partId, keyId, mode, phraseLength, chromatic, buildCard])
+
+  const playKey = useCallback(async () => {
+    audioUnlockedRef.current = true
+    const part = getPart(partId)
+    const tonic = tonicMidiForPart(resolvedKey.tonicPc, part.minMidi, part.maxMidi)
+    await playTonicCadence(tonic)
+  }, [partId, resolvedKey])
+
+  // Auto-play tonic when key changes (after first mount), if audio unlocked or always once unlocked
+  useEffect(() => {
+    if (skipAutoTonicOnceRef.current) {
+      skipAutoTonicOnceRef.current = false
+      return
+    }
+    if (!autoTonic) return
+    if (!audioUnlockedRef.current && !micEnabled && !distractor) return
+    const id = window.setTimeout(() => {
+      void playKey()
+    }, 180)
+    return () => window.clearTimeout(id)
+  }, [resolvedKey.id, partId, autoTonic, playKey, micEnabled, distractor])
 
   const nextCard = useCallback(() => {
     const key = keyId === 'random' ? resolveKey('random') : resolvedKey
@@ -197,7 +216,6 @@ export function usePracticeSession() {
     const isSingle = mode === 'single'
 
     if (isSingle || isPhraseEnd) {
-      statsCompletedRef.current += 1
       setStats((s) => ({
         completed: s.completed + 1,
         streak: s.streak + 1,
@@ -209,7 +227,6 @@ export function usePracticeSession() {
         nextCard()
       }, 550)
     } else {
-      // Advance within phrase
       window.setTimeout(() => {
         setPhraseIndex((i) => i + 1)
         setLocked(false)
@@ -224,20 +241,17 @@ export function usePracticeSession() {
     }
   }, [mode, phraseIndex, phrase.length, assistedThisCard, nextCard])
 
-  // Mic sampling loop consumer
-  useEffect(() => {
-    if (!micEnabled) return
-
-    const detector = createMicDetector((sample) => {
+  const applyMatchSample = useCallback(
+    (midi: number | null) => {
       const target = targetRef.current
       const key = keyRef.current
-      const result = matchPitch(sample.midi, target, {
+      const result = matchPitch(midi, target, {
         centsTolerance: LOCK_CENTS_TOLERANCE,
         preferFlats: prefersFlats(key),
       })
 
       setDetectedName(result.detectedName)
-      setCentsOff(sample.midi === null ? null : result.centsOff)
+      setCentsOff(midi === null ? null : result.centsOff)
       setOctaveSlip(result.octaveSlip)
       setCoaching(result.coaching)
 
@@ -257,7 +271,19 @@ export function usePracticeSession() {
       } else if (!result.matched) {
         holdStartRef.current = null
         setHoldMs(0)
+        if (!result.octaveSlip) setLocked(false)
       }
+    },
+    [completeNote],
+  )
+
+  // Mic sampling
+  useEffect(() => {
+    if (!micEnabled) return
+
+    const detector = createMicDetector((sample) => {
+      if (demoOverrideRef.current) return
+      applyMatchSample(sample.midi)
     })
 
     detectorRef.current = detector
@@ -266,6 +292,7 @@ export function usePracticeSession() {
       .then(() => {
         setMicPermission(detector.getPermission())
         setMicError(null)
+        audioUnlockedRef.current = true
       })
       .catch(() => {
         setMicPermission(detector.getPermission())
@@ -277,19 +304,48 @@ export function usePracticeSession() {
       detector.stop()
       detectorRef.current = null
     }
-  }, [micEnabled, completeNote])
+  }, [micEnabled, applyMatchSample])
+
+  // Hands-free sustained choir when distractor on
+  useEffect(() => {
+    const choir = choirRef.current
+    if (!distractor || !currentChord) {
+      choir.stop()
+      return
+    }
+
+    // Sustain the current chord; Mute Choir silences without stopping the engine.
+    audioUnlockedRef.current = true
+    void choir.transitionTo(currentChord, partId, distractorVolume, true)
+    choir.setMuted(choirMuted)
+  }, [distractor, currentChord, partId, distractorVolume, choirMuted])
+
+  // Stop choir when distractor turns off
+  useEffect(() => {
+    if (!distractor) choirRef.current.stop()
+  }, [distractor])
+
+  useEffect(() => {
+    choirRef.current.setMuted(choirMuted)
+  }, [choirMuted])
+
+  useEffect(() => {
+    return () => choirRef.current.stop()
+  }, [])
 
   const enableMic = useCallback(async () => {
     setMicEnabled(true)
+    setDemoMicUi(false)
   }, [])
 
-  const playKey = useCallback(async () => {
-    const part = getPart(partId)
-    const tonic = tonicMidiForPart(resolvedKey.tonicPc, part.minMidi, part.maxMidi)
-    await playTonicCadence(tonic)
-  }, [partId, resolvedKey])
+  const disableMic = useCallback(() => {
+    setMicEnabled(false)
+    setDemoMicUi(false)
+    demoOverrideRef.current = null
+  }, [])
 
   const playHint = useCallback(async () => {
+    audioUnlockedRef.current = true
     setAssistedThisCard(true)
     if (mode === 'phrase' && phrase.length > 0) {
       await playPhraseHint(phrase.map((n) => n.pitch))
@@ -299,12 +355,14 @@ export function usePracticeSession() {
   }, [mode, phrase, currentPitch])
 
   const replayPhraseHint = useCallback(async () => {
+    audioUnlockedRef.current = true
     setAssistedThisCard(true)
     if (phrase.length > 0) await playPhraseHint(phrase.map((n) => n.pitch))
   }, [phrase])
 
   const replayChoir = useCallback(async () => {
     if (!distractor || chords.length === 0) return
+    audioUnlockedRef.current = true
     if (mode === 'phrase') {
       await playChoirPhrase(chords, partId, distractorVolume)
     } else if (chords[0]) {
@@ -312,18 +370,61 @@ export function usePracticeSession() {
     }
   }, [distractor, chords, mode, partId, distractorVolume])
 
-  // Auto-play choir when distractor enabled / card changes
+  // Demo / Playwright pitch simulation hook
   useEffect(() => {
-    if (!distractor || chords.length === 0) return
-    const id = window.setTimeout(() => {
-      void replayChoir()
-    }, 280)
-    return () => window.clearTimeout(id)
-    // Only when card identity changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [distractor, currentPitch.midi, phrase.map((p) => p.pitch.midi).join(','), partId])
+    window.__choirSightDemo = {
+      enableMicUi: () => {
+        setDemoMicUi(true)
+        setMicPermission('granted')
+        setMicError(null)
+      },
+      setPitch: (demoMode: DemoPitchMode) => {
+        setDemoMicUi(true)
+        setMicPermission('granted')
+        demoOverrideRef.current = demoMode
+        const target = targetRef.current
+        if (demoMode === 'idle') {
+          setDetectedName(null)
+          setCentsOff(null)
+          setOctaveSlip(false)
+          setCoaching(null)
+          setHoldMs(0)
+          setLocked(false)
+          holdStartRef.current = null
+          return
+        }
+        if (demoMode === 'inTune') {
+          applyMatchSample(target.midi + 0.05)
+          setHoldMs(220)
+          holdStartRef.current = performance.now() - 220
+          return
+        }
+        if (demoMode === 'octaveHigh') {
+          applyMatchSample(target.midi + 12)
+          return
+        }
+        if (demoMode === 'locked') {
+          setDetectedName(target.name)
+          setCentsOff(5)
+          setOctaveSlip(false)
+          setCoaching(null)
+          setHoldMs(LOCK_HOLD_MS)
+          setLocked(true)
+        }
+      },
+      getState: () => ({
+        target: targetRef.current.name,
+        detectedName,
+        locked,
+        octaveSlip,
+        coaching,
+      }),
+    }
+    return () => {
+      delete window.__choirSightDemo
+    }
+  }, [applyMatchSample, detectedName, locked, octaveSlip, coaching])
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
@@ -344,6 +445,8 @@ export function usePracticeSession() {
     return () => window.removeEventListener('keydown', onKey)
   }, [playKey, playHint, replayChoir, nextCard])
 
+  const showMicPanel = micEnabled || demoMicUi
+
   return {
     partId,
     setPartId,
@@ -362,6 +465,12 @@ export function usePracticeSession() {
     setDistractorVolume,
     showChordLabel,
     setShowChordLabel,
+    choirMuted,
+    setChoirMuted,
+    autoTonic,
+    setAutoTonic,
+    headphonesDismissed,
+    setHeadphonesDismissed,
     currentPitch,
     phrase,
     phraseIndex,
@@ -371,7 +480,9 @@ export function usePracticeSession() {
     micPermission,
     micError,
     micEnabled,
+    showMicPanel,
     enableMic,
+    disableMic,
     detectedName,
     centsOff,
     holdProgress: calcHoldProgress(holdMs),

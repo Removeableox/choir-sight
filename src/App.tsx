@@ -31,16 +31,16 @@ export default function App() {
 
   return (
     <div className="app-shell min-h-screen">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 py-4 sm:gap-6 sm:px-6 sm:py-10">
+        <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--ink-muted)]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--ink-muted)] sm:text-[11px]">
               Choir practice
             </p>
-            <h1 className="font-display text-4xl font-semibold tracking-tight text-[var(--ink)] sm:text-5xl">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-5xl">
               Choir Sight
             </h1>
-            <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-[var(--ink-soft)]">
+            <p className="mt-0.5 max-w-xl text-[13px] leading-snug text-[var(--ink-soft)] sm:mt-1 sm:text-[15px] sm:leading-relaxed">
               Instantaneous clef-reading in key — hold your part against the choir.
             </p>
           </div>
@@ -55,11 +55,11 @@ export default function App() {
           </div>
         </header>
 
-        <section className="panel space-y-4 p-4 sm:p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="space-y-3">
+        <section className="panel space-y-3 p-3 sm:space-y-4 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
+            <div className="space-y-2 sm:space-y-3">
               <Label>Voice part</Label>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="SATB part selector">
+              <div className="flex flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="SATB part selector">
                 {PART_ORDER.map((id) => (
                   <PartButton
                     key={id}
@@ -77,18 +77,23 @@ export default function App() {
             <div className="grid gap-3 sm:grid-cols-2 lg:w-[28rem]">
               <div>
                 <Label>Key</Label>
-                <select
-                  className="control mt-1.5 w-full"
-                  value={s.keyId}
-                  onChange={(e) => s.setKeyId(e.target.value as KeyId)}
-                  aria-label="Key signature"
-                >
-                  {SELECTABLE_KEYS.map((id) => (
-                    <option key={id} value={id}>
-                      {keyLabel(id)}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative mt-1.5">
+                  <select
+                    className="control key-select w-full"
+                    value={s.keyId}
+                    onChange={(e) => s.setKeyId(e.target.value as KeyId)}
+                    aria-label="Key signature"
+                  >
+                    {SELECTABLE_KEYS.map((id) => (
+                      <option key={id} value={id}>
+                        {keyLabel(id)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="key-chevron" aria-hidden>
+                    ▾
+                  </span>
+                </div>
                 {s.keyId === 'random' && (
                   <p className="mt-1 text-xs text-[var(--ink-muted)]">
                     Now: {s.resolvedKey.label}
@@ -115,7 +120,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--rule)] pt-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--rule)] pt-3">
             {s.mode === 'single' && (
               <label className="inline-flex items-center gap-2 text-sm text-[var(--ink-soft)]">
                 <input
@@ -148,7 +153,10 @@ export default function App() {
               <input
                 type="checkbox"
                 checked={s.distractor}
-                onChange={(e) => s.setDistractor(e.target.checked)}
+                onChange={(e) => {
+                  s.setDistractor(e.target.checked)
+                  if (e.target.checked) s.setHeadphonesDismissed(false)
+                }}
                 className="accent-[var(--ink)]"
                 data-testid="distractor-toggle"
               />
@@ -180,25 +188,43 @@ export default function App() {
                 </label>
               </>
             )}
+            <label className="inline-flex items-center gap-2 text-sm text-[var(--ink-soft)]">
+              <input
+                type="checkbox"
+                checked={s.autoTonic}
+                onChange={(e) => s.setAutoTonic(e.target.checked)}
+                className="accent-[var(--ink)]"
+              />
+              Auto tonic on key change
+            </label>
           </div>
 
-          {s.distractor && (
-            <p
-              className="rounded-md bg-[var(--amber-soft)] px-3 py-2 text-sm text-[var(--amber-ink)]"
+          {s.distractor && !s.headphonesDismissed && (
+            <div
+              className="headphones-pill flex items-center gap-2"
               data-testid="headphones-tip"
+              role="status"
             >
-              Headphones recommended — speaker audio can bleed into the mic and confuse pitch
-              detection. Your {part.label.toLowerCase()} part is muted; sing against the other three
-              voices.
-            </p>
+              <span className="min-w-0 flex-1 truncate text-[12px] sm:text-sm">
+                Headphones recommended — your {part.label.toLowerCase()} part is muted in the choir.
+              </span>
+              <button
+                type="button"
+                className="shrink-0 rounded px-1.5 py-0.5 text-[var(--amber-ink)] hover:bg-[var(--paper)]"
+                aria-label="Dismiss headphones tip"
+                onClick={() => s.setHeadphonesDismissed(true)}
+              >
+                ×
+              </button>
+            </div>
           )}
         </section>
 
-        <section className="panel relative overflow-hidden p-3 sm:p-6">
+        <section className="panel relative overflow-hidden px-2 py-3 sm:p-6" data-testid="staff-panel">
           <div className="pointer-events-none absolute inset-0 paper-grain" aria-hidden />
           <div className="relative">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <p className="text-xs uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+            <div className="mb-1 flex items-center justify-between gap-3 sm:mb-2">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--ink-muted)] sm:text-xs">
                 {s.resolvedKey.label}
                 {s.mode === 'phrase' && (
                   <span>
@@ -209,7 +235,7 @@ export default function App() {
               </p>
               {s.distractor && s.showChordLabel && s.currentChord && (
                 <p
-                  className="rounded border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-display text-lg text-[var(--ink)]"
+                  className="rounded border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-display text-base text-[var(--ink)] sm:text-lg"
                   data-testid="chord-label"
                 >
                   {s.currentChord.label}
@@ -222,47 +248,73 @@ export default function App() {
               keyDef={s.resolvedKey}
               activeIndex={s.mode === 'phrase' ? s.phraseIndex : 0}
               highlights={highlights}
+              layout={s.mode === 'phrase' ? 'phrase' : 'single'}
             />
           </div>
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="panel space-y-4 p-4 sm:p-5">
+        <section className="grid gap-3 sm:gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="panel space-y-3 p-3 sm:space-y-4 sm:p-5">
             <div className="flex flex-wrap gap-2">
-              <ActionButton onClick={() => void s.playKey()} title="Space">
-                Play Key / Tonic
+              <ActionButton
+                onClick={() => void s.playKey()}
+                title="Space"
+                variant="accent"
+                data-testid="play-tonic"
+              >
+                <IconTone /> Play Key / Tonic
               </ActionButton>
-              <ActionButton onClick={() => void s.playHint()} title="H">
-                Play Hint
+              <ActionButton onClick={() => void s.playHint()} title="H" variant="ghost">
+                <IconHint /> Play Hint
               </ActionButton>
               {s.mode === 'phrase' && (
-                <ActionButton onClick={() => void s.replayPhraseHint()}>
-                  Replay Phrase Hint
+                <ActionButton onClick={() => void s.replayPhraseHint()} variant="ghost">
+                  <IconReplay /> Replay Phrase
                 </ActionButton>
               )}
               {s.distractor && (
-                <ActionButton onClick={() => void s.replayChoir()} title="R">
-                  Replay Choir
-                </ActionButton>
+                <>
+                  <ActionButton
+                    onClick={() => void s.replayChoir()}
+                    title="R"
+                    variant="ghost"
+                    data-testid="replay-choir"
+                  >
+                    <IconChoir /> Replay Choir
+                  </ActionButton>
+                  <ActionButton
+                    onClick={() => s.setChoirMuted(!s.choirMuted)}
+                    variant="ghost"
+                    data-testid="mute-choir"
+                    aria-pressed={s.choirMuted}
+                  >
+                    {s.choirMuted ? <IconUnmute /> : <IconMute />}{' '}
+                    {s.choirMuted ? 'Unmute Choir' : 'Mute Choir'}
+                  </ActionButton>
+                </>
               )}
               <ActionButton onClick={s.nextCard} title="N / →" variant="ghost">
-                Skip / Next
+                <IconNext /> Skip / Next
               </ActionButton>
             </div>
-            <p className="text-xs text-[var(--ink-muted)]">
+            <p className="text-[11px] text-[var(--ink-muted)] sm:text-xs">
               Shortcuts: Space tonic · H hint · R choir · N / → next
               {s.assistedThisCard ? ' · assisted' : ''}
             </p>
           </div>
 
-          <div className="panel space-y-4 p-4 sm:p-5">
-            {!s.micEnabled ? (
+          <div className="panel space-y-3 p-3 sm:space-y-4 sm:p-5">
+            {!s.showMicPanel ? (
               <div className="space-y-3">
                 <p className="text-sm text-[var(--ink-soft)]">
                   Enable the microphone for octave-strict pitch detection. Hold each target within
                   ±35¢ for about half a second to lock in.
                 </p>
-                <ActionButton onClick={() => void s.enableMic()} data-testid="enable-mic">
+                <ActionButton
+                  onClick={() => void s.enableMic()}
+                  data-testid="enable-mic"
+                  variant="solid"
+                >
                   Enable microphone
                 </ActionButton>
                 {s.micError && (
@@ -272,16 +324,32 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <PitchMeter
-                centsOff={s.centsOff}
-                detectedName={s.detectedName}
-                targetName={s.activeTarget.name}
-                holdProgress={s.holdProgress}
-                octaveSlip={s.octaveSlip}
-                coaching={s.coaching}
-                locked={s.locked}
-                micActive={s.micPermission === 'granted'}
-              />
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--emerald)]">
+                    Mic live
+                  </p>
+                  {s.micEnabled && (
+                    <button
+                      type="button"
+                      className="text-xs text-[var(--ink-muted)] underline-offset-2 hover:underline"
+                      onClick={s.disableMic}
+                    >
+                      Turn off
+                    </button>
+                  )}
+                </div>
+                <PitchMeter
+                  centsOff={s.centsOff}
+                  detectedName={s.detectedName}
+                  targetName={s.activeTarget.name}
+                  holdProgress={s.holdProgress}
+                  octaveSlip={s.octaveSlip}
+                  coaching={s.coaching}
+                  locked={s.locked}
+                  micActive={s.micPermission === 'granted' || s.showMicPanel}
+                />
+              </div>
             )}
             {s.micPermission === 'denied' && (
               <p className="text-sm text-[var(--crimson)]">
@@ -291,7 +359,7 @@ export default function App() {
           </div>
         </section>
 
-        <footer className="pb-6 text-center text-xs text-[var(--ink-muted)]">
+        <footer className="pb-4 text-center text-xs text-[var(--ink-muted)] sm:pb-6">
           Built for choir sight-singing — stay in your octave, hold your part.
         </footer>
       </div>
@@ -309,9 +377,9 @@ function Label({ children }: { children: ReactNode }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-[4.5rem]">
+    <div className="min-w-[3.75rem] sm:min-w-[4.5rem]">
       <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--ink-muted)]">{label}</p>
-      <p className="font-display text-xl text-[var(--ink)] tabular-nums">{value}</p>
+      <p className="font-display text-lg text-[var(--ink)] tabular-nums sm:text-xl">{value}</p>
     </div>
   )
 }
@@ -331,7 +399,7 @@ function PartButton({
       type="button"
       onClick={onClick}
       data-testid={`part-${id}`}
-      className={`rounded-md px-3 py-2 text-sm font-medium transition ${
+      className={`rounded-md px-2.5 py-1.5 text-sm font-medium transition sm:px-3 sm:py-2 ${
         active
           ? 'bg-[var(--ink)] text-[var(--paper)]'
           : 'bg-[var(--paper-deep)] text-[var(--ink-soft)] hover:bg-[var(--rule)]'
@@ -372,28 +440,96 @@ function ActionButton({
   children,
   onClick,
   title,
-  variant = 'solid',
+  variant = 'ghost',
   ...rest
 }: {
   children: ReactNode
   onClick: () => void
   title?: string
-  variant?: 'solid' | 'ghost'
+  variant?: 'solid' | 'accent' | 'ghost'
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const cls =
+    variant === 'solid'
+      ? 'btn-solid'
+      : variant === 'accent'
+        ? 'btn-accent'
+        : 'btn-ghost'
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={
-        variant === 'solid'
-          ? 'rounded-md bg-[var(--ink)] px-3 py-2 text-sm font-medium text-[var(--paper)] transition hover:opacity-90'
-          : 'rounded-md border border-[var(--rule)] bg-transparent px-3 py-2 text-sm font-medium text-[var(--ink-soft)] transition hover:bg-[var(--paper-deep)]'
-      }
-      {...rest}
-    >
+    <button type="button" onClick={onClick} title={title} className={cls} {...rest}>
       {children}
     </button>
+  )
+}
+
+function IconTone() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path d="M4 12V5l8-2v7" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="4" cy="12" r="2" fill="currentColor" />
+      <circle cx="12" cy="10" r="2" fill="currentColor" />
+    </svg>
+  )
+}
+
+function IconHint() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path
+        d="M8 2a4.5 4.5 0 0 0-2.5 8.2V12h5v-1.8A4.5 4.5 0 0 0 8 2Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path d="M6.5 13.5h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconReplay() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path
+        d="M3 8a5 5 0 1 0 1.5-3.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path d="M3 3.5V6.5H6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconChoir() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path d="M2 11c1.5-3 3-4.5 6-4.5S12.5 8 14 11" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M4 8c1-2 2-3 4-3s3 1 4 3" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  )
+}
+
+function IconMute() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path d="M3 6h3l4-3v10l-4-3H3V6Z" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M13 6l-3 4M10 6l3 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconUnmute() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path d="M3 6h3l4-3v10l-4-3H3V6Z" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M12 6.5c.8.7.8 2.3 0 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconNext() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden className="inline">
+      <path d="M3 8h8M8 4l4 4-4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
   )
 }
 
