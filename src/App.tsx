@@ -17,38 +17,81 @@ import { TrophiesModal } from './components/game/TrophiesModal'
 import { Onboarding } from './components/game/Onboarding'
 import { HelpModal } from './components/game/HelpModal'
 import { MicHelpPanel } from './components/game/MicHelpPanel'
+import { AuthModal } from './components/game/AuthModal'
+import { StatsView } from './components/game/StatsView'
+import { ToastStack, type ToastMessage } from './components/ui/Toast'
 import { useGameController } from './hooks/useGameController'
 import { usePracticeSession } from './hooks/usePracticeSession'
+import { useAuth } from './lib/auth/AuthContext'
+import { recordAttempt, weakSpotDrillMidis } from './lib/mastery/engine'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
 import type { KeyId, ModeId, PartId } from './lib/music/types'
 import { getLevel } from './lib/game'
 
 export default function App() {
   const game = useGameController()
+  const auth = useAuth()
   const pendingAdvance = useRef(false)
   const [showTrophies, setShowTrophies] = useState(false)
   const [helpTab, setHelpTab] = useState<'help' | 'about' | null>(null)
   const [onboardingReopen, setOnboardingReopen] = useState(false)
+  const [showAuth, setShowAuth] = useState(false)
+  const [toasts, setToasts] = useState<ToastMessage[]>([])
   const keyModeRef = useRef<{ keyId: KeyId; mode: ModeId }>({
     keyId: 'C',
     mode: 'single',
   })
+  const prevMidiRef = useRef<number | null>(null)
+
+  const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+    setToasts((t) => [...t, { id: `${Date.now()}-${Math.random()}`, text, tone }])
+  }, [])
 
   const practice = usePracticeSession({
     autoAdvance: false,
     onCardComplete: (info) => {
       pendingAdvance.current = true
+      const target = practice.activeTarget
+      const sample = {
+        part: practice.partId,
+        clef: VOICE_PARTS[practice.partId].clef,
+        keyId: practice.keyId,
+        midiTarget: target.midi,
+        midiSung: info.octaveSlip ? target.midi + 12 : target.midi,
+        octaveError: info.octaveSlip,
+        centsError: practice.centsOff,
+        timeToLockMs: info.lockMs,
+        result: info.octaveSlip ? 'slip' : info.assisted ? 'assisted' : 'locked',
+        mode: game.run?.mode ?? 'free',
+        choirOn: practice.distractor,
+        phrasePosition: practice.mode === 'phrase' ? practice.phraseIndex : null,
+        prevMidi: prevMidiRef.current,
+        ts: Date.now(),
+      }
+      auth.setMastery((m) => recordAttempt(m, sample))
+      auth.queueAttempt(sample)
+      prevMidiRef.current = target.midi
       game.handleCardComplete(info, keyModeRef.current.keyId, keyModeRef.current.mode)
     },
   })
 
   keyModeRef.current = { keyId: practice.keyId, mode: practice.mode }
 
-  // Sync preferred part + user range from progress
+  useEffect(() => {
+    auth.setProgressBridge({
+      getProgress: () => game.progress,
+      replaceProgress: game.replaceProgress,
+    })
+  }, [auth, game.progress, game.replaceProgress])
+
+  useEffect(() => {
+    practice.setMasterySnapshot(auth.mastery)
+  }, [auth.mastery, practice])
+
   useEffect(() => {
     practice.setUserRange(game.progress.userRangeMinMidi, game.progress.userRangeMaxMidi)
     if (game.view === 'home') {
-      practice.applyConfig({ partId: game.progress.preferredPart })
+      practice.applyConfig({ partId: game.progress.preferredPart, forcePool: null })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -58,7 +101,6 @@ export default function App() {
     game.progress.userRangeMaxMidi,
   ])
 
-  // Apply card config when run card index changes
   useEffect(() => {
     if (game.view !== 'play' || !game.run) return
     const idx = game.run.cardIndex
@@ -66,13 +108,26 @@ export default function App() {
       const cfg = game.campaignConfigForCard(game.activeLevel, idx)
       practice.applyConfig({
         partId: game.progress.preferredPart,
+        forcePool: null,
         ...cfg,
       })
     } else if (game.run.mode === 'daily') {
       const cfg = game.dailyConfigForCard(idx)
       practice.applyConfig({
         partId: game.progress.preferredPart,
+        forcePool: null,
         ...cfg,
+      })
+    } else if (game.run.mode === 'weakspots') {
+      const pool = weakSpotDrillMidis(auth.mastery, game.progress.preferredPart, 10)
+      practice.applyConfig({
+        partId: game.progress.preferredPart,
+        keyId: 'C',
+        mode: 'single',
+        chromatic: false,
+        distractor: false,
+        forcePool: pool,
+        adaptive: true,
       })
     }
     if (pendingAdvance.current) {
@@ -91,6 +146,7 @@ export default function App() {
       const cfg = game.campaignConfigForCard(started.level, 0)
       practice.applyConfig({
         partId: game.progress.preferredPart,
+        forcePool: null,
         ...cfg,
       })
       window.setTimeout(() => practice.nextCard(), 50)
@@ -99,13 +155,13 @@ export default function App() {
   )
 
   const startDaily = useCallback(() => {
-    const started = game.startDaily()
+    game.startDaily()
     const cfg = game.dailyConfigForCard(0)
     practice.applyConfig({
       partId: game.progress.preferredPart,
+      forcePool: null,
       ...cfg,
     })
-    void started
     window.setTimeout(() => practice.nextCard(), 50)
   }, [game, practice])
 
@@ -117,9 +173,25 @@ export default function App() {
       mode: 'single',
       chromatic: false,
       distractor: false,
+      forcePool: null,
     })
     window.setTimeout(() => practice.nextCard(), 50)
   }, [game, practice])
+
+  const startWeakSpots = useCallback(() => {
+    const pool = weakSpotDrillMidis(auth.mastery, game.progress.preferredPart, 10)
+    game.startWeakSpots()
+    practice.applyConfig({
+      partId: game.progress.preferredPart,
+      keyId: 'C',
+      mode: 'single',
+      chromatic: false,
+      distractor: false,
+      forcePool: pool,
+      adaptive: true,
+    })
+    window.setTimeout(() => practice.nextCard(), 50)
+  }, [game, practice, auth.mastery])
 
   const cyclePart = useCallback(() => {
     const idx = PART_ORDER.indexOf(practice.partId)
@@ -129,7 +201,6 @@ export default function App() {
   }, [practice, game])
 
   const showOnboarding = !game.progress.onboardingComplete || onboardingReopen
-
   const part = VOICE_PARTS[practice.partId]
   const staffPitches =
     practice.mode === 'phrase' && practice.phrase.length > 0
@@ -157,6 +228,8 @@ export default function App() {
 
   return (
     <div className="game-shell min-h-screen" data-testid="game-shell">
+      <ToastStack toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+
       {showOnboarding && (
         <Onboarding
           initialPart={game.progress.preferredPart}
@@ -180,11 +253,26 @@ export default function App() {
             onStartLevel={startLevel}
             onDaily={startDaily}
             onFree={startFree}
+            onWeakSpots={startWeakSpots}
+            onStats={game.goStats}
             onTrophies={() => setShowTrophies(true)}
             onSettings={() => game.setSettingsOpen(true)}
             onHelp={() => setHelpTab('help')}
             onAbout={() => setHelpTab('about')}
             onToggleUnlockAll={game.toggleUnlockAll}
+            onSignIn={() => setShowAuth(true)}
+            onToast={pushToast}
+          />
+        </div>
+      )}
+
+      {game.view === 'stats' && (
+        <div className="game-frame">
+          <StatsView
+            mastery={auth.mastery}
+            partId={game.progress.preferredPart}
+            onBack={game.goHome}
+            onDrill={startWeakSpots}
           />
         </div>
       )}
@@ -196,6 +284,7 @@ export default function App() {
             run={game.run}
             partId={practice.partId}
             choirMuted={practice.choirMuted}
+            syncStatus={auth.syncStatus}
             onHome={game.goHome}
             onMap={game.goHome}
             onTrophies={() => setShowTrophies(true)}
@@ -234,9 +323,11 @@ export default function App() {
             )}
             <div className="staff-meta">
               <span>
+                {game.run.mode === 'weakspots' ? 'Weak Spots · ' : ''}
                 {practice.resolvedKey.label}
                 {practice.mode === 'phrase' &&
                   ` · note ${Math.min(practice.phraseIndex + 1, staffPitches.length)}/${staffPitches.length}`}
+                {practice.adaptive ? ' · Adaptive' : ''}
               </span>
               {practice.distractor && practice.showChordLabel && practice.currentChord && (
                 <span className="chord-chip" data-testid="chord-label">
@@ -373,6 +464,8 @@ export default function App() {
                 startLevel(game.summary.levelId)
               } else if (game.summary?.mode === 'daily') {
                 startDaily()
+              } else if (game.summary?.mode === 'weakspots') {
+                startWeakSpots()
               } else {
                 startFree()
               }
@@ -397,6 +490,8 @@ export default function App() {
         />
       )}
 
+      {showAuth && <AuthModal onClose={() => setShowAuth(false)} onToast={pushToast} />}
+
       {game.settingsOpen && (
         <SettingsDrawer
           distractor={practice.distractor}
@@ -411,6 +506,8 @@ export default function App() {
           setShowNoteName={practice.setShowNoteName}
           chromatic={practice.chromatic}
           setChromatic={practice.setChromatic}
+          adaptive={practice.adaptive}
+          setAdaptive={practice.setAdaptive}
           mode={practice.mode}
           setMode={practice.setMode}
           keyId={practice.keyId}

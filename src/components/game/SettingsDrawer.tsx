@@ -17,6 +17,8 @@ interface SettingsDrawerProps {
   setShowNoteName: (v: boolean) => void
   chromatic: boolean
   setChromatic: (v: boolean) => void
+  adaptive?: boolean
+  setAdaptive?: (v: boolean) => void
   mode: ModeId
   setMode?: (v: ModeId) => void
   keyId?: KeyId
@@ -160,6 +162,17 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
               data-testid="show-note-name"
             />
           </label>
+          {props.setAdaptive && (
+            <label className="toggle-row">
+              <span>Adaptive weak-spot weighting</span>
+              <input
+                type="checkbox"
+                checked={props.adaptive ?? true}
+                onChange={(e) => props.setAdaptive?.(e.target.checked)}
+                data-testid="adaptive-toggle"
+              />
+            </label>
+          )}
           {props.allowChromatic && props.mode === 'single' && (
             <label className="toggle-row">
               <span>Chromatic</span>

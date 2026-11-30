@@ -11,6 +11,10 @@ export interface GenerateOptions {
   /** Optional inclusive MIDI clamp (e.g. user range ∩ part range). */
   minMidi?: number
   maxMidi?: number
+  /** Optional pick weights aligned to candidate midis (adaptive). */
+  weightForMidi?: (midi: number) => number
+  /** Force pick from this pool (weak-spot drill). */
+  forcePool?: number[]
 }
 
 function midisInRange(
@@ -49,16 +53,38 @@ export function generateSingleNote(
   key: KeyDefinition,
   options: GenerateOptions = {},
 ): Pitch {
-  const { chromatic = false, avoidMidi = null, rng = Math.random, minMidi, maxMidi } = options
+  const {
+    chromatic = false,
+    avoidMidi = null,
+    rng = Math.random,
+    minMidi,
+    maxMidi,
+    weightForMidi,
+    forcePool,
+  } = options
   const part = getPart(partId)
   const flats = prefersFlats(key)
-  let candidates = midisInRange(part, key, chromatic, minMidi, maxMidi)
+  let candidates = forcePool?.length
+    ? forcePool.filter((m) => m >= (minMidi ?? part.minMidi) && m <= (maxMidi ?? part.maxMidi))
+    : midisInRange(part, key, chromatic, minMidi, maxMidi)
+  if (candidates.length === 0) {
+    candidates = midisInRange(part, key, chromatic, minMidi, maxMidi)
+  }
   if (avoidMidi !== null) {
     const filtered = candidates.filter((m) => m !== avoidMidi)
     if (filtered.length > 0) candidates = filtered
   }
   if (candidates.length === 0) {
     throw new Error('No candidate notes in range')
+  }
+  if (weightForMidi) {
+    const weights = candidates.map((m) => Math.max(0.01, weightForMidi(m)))
+    const sum = weights.reduce((a, b) => a + b, 0)
+    let r = rng() * sum
+    for (let i = 0; i < candidates.length; i++) {
+      r -= weights[i]!
+      if (r <= 0) return pitchFromMidi(candidates[i]!, flats)
+    }
   }
   return pitchFromMidi(pick(candidates, rng), flats)
 }

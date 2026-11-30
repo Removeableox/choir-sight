@@ -1,0 +1,25 @@
+/** @vitest-environment jsdom */
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { AuthModal } from '../../components/game/AuthModal'
+
+vi.mock('../../lib/auth/AuthContext', () => ({
+  useAuth: () => ({
+    signInWithPassword: vi.fn(),
+    signUpWithPassword: vi.fn(),
+    signInWithMagicLink: vi.fn(),
+    signInWithGoogle: vi.fn(),
+  }),
+}))
+
+vi.mock('../../config', () => ({
+  isSupabaseConfigured: () => false,
+}))
+
+describe('AuthModal guest fallback', () => {
+  it('shows guest continue when Supabase is not configured', () => {
+    render(<AuthModal onClose={() => {}} onToast={() => {}} />)
+    expect(screen.getByTestId('auth-guest')).toBeTruthy()
+    expect(screen.getByText(/Accounts coming soon/i)).toBeTruthy()
+  })
+})

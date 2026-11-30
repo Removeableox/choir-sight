@@ -2,7 +2,9 @@
 
 **Live:** [https://removeableox.github.io/choir-sight/](https://removeableox.github.io/choir-sight/)
 
-Sight-singing flashcards for **Soprano, Alto, Tenor, and Bass**. See the note, sing it in the right octave, hold ±35¢ to lock, then survive a 3-part choir distractor. Campaign levels, daily 7-card runs, combos, XP ranks, and trophies — with on-device YIN pitch detection (nothing uploaded).
+Sight-singing flashcards for **Soprano, Alto, Tenor, and Bass**. See the note, sing it in the right octave, hold ±35¢ to lock, then survive a 3-part choir distractor. Campaign levels, daily 7-card runs, combos, XP ranks, trophies, and adaptive weak-spot training — with on-device YIN pitch detection (nothing uploaded).
+
+Guest mode works with no account. When Supabase is configured, sign in to sync progress across devices.
 
 ## Quick start
 
@@ -16,17 +18,43 @@ Open [http://127.0.0.1:43147](http://127.0.0.1:43147). Allow the microphone for 
 ## How to use
 
 1. Pick your voice part on first launch (clef and range follow the part).
-2. Start **Daily**, a **Campaign** level, or **Free Practice**.
+2. Start **Daily**, a **Campaign** level, **Free Practice**, or **Weak Spots**.
 3. Enable the mic, sing the written pitch (right octave matters), and hold to lock.
-4. Optional Settings → **Test mic**; Help covers scoring, stars, combos, and Octave Guard.
+4. Open **Stats** for a mastery heatmap and drill your weakest pitches.
+5. Optional: **Sign in** to sync XP, trophies, and attempts across devices.
 
-Progress stays in this browser’s `localStorage` (Settings → Reset progress).
+Progress stays in this browser’s `localStorage` until you sign in (Settings → Reset progress).
 
 ## Modes
 
 - **Campaign** — 10 progressive levels (Unlock All available)
 - **Daily Run** — deterministic 7-card gauntlet (UTC date seed) + shareable result
-- **Free Practice** — sandbox (Settings → key / mode / distractor)
+- **Free Practice** — sandbox (Settings → key / mode / distractor / Adaptive)
+- **Weak Spots** — 8-card drill from your weakest pitches (works for guests too)
+
+## Set up Supabase
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste the contents of [`supabase/setup.sql`](supabase/setup.sql), and run it.
+3. **Authentication → URL configuration**
+   - Site URL: `https://removeableox.github.io/choir-sight/`
+   - Redirect URLs: add `https://removeableox.github.io/choir-sight/` (and `http://127.0.0.1:43147/` for local)
+4. Enable **Email** (magic link + password). Optional: enable **Google** provider and set the same redirect URL.
+5. Copy **Project URL** and the **anon / publishable** key.
+6. In the GitHub repo **Settings → Secrets and variables → Actions → Variables**, add:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+7. Re-run the **Deploy to GitHub Pages** workflow (or push to `main`).
+
+Without those variables the hosted app (and `choir-sight.html`) stays in **guest mode** — fully playable, local-only.
+
+Local env file (optional, never commit secrets):
+
+```bash
+# .env.local
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_ANON_KEY=your-anon-key
+```
 
 ## Scripts
 
@@ -36,24 +64,15 @@ Progress stays in this browser’s `localStorage` (Settings → Reset progress).
 | `npm test` | Vitest unit tests |
 | `npm run build` | Typecheck + production `dist/` (PWA-ready) |
 | `npm run build:single` | One-file `choir-sight.html` (file:// friendly) |
-| `npm run capture:r9` | Playwright visual / clipping capture suite |
-
-### Shareable single file
-
-```bash
-npm run build:single
-```
-
-Open `choir-sight.html` in Chrome, Safari, or Edge. The service worker is **not** registered on `file://`, so the single-file build keeps working offline as a plain page.
+| `npm run capture:r11` | Playwright Round 11 visual suite |
 
 ## Deploy (GitHub Pages)
 
-Hosted at **https://removeableox.github.io/choir-sight/** via `.github/workflows/deploy-pages.yml`. Vite uses `base: './'` so assets resolve on the `/choir-sight/` subpath (and any other static host).
+Hosted at **https://removeableox.github.io/choir-sight/** via `.github/workflows/deploy-pages.yml`. Vite uses `base: './'` so assets resolve on the `/choir-sight/` subpath.
 
 1. Push to `main` on [Removeableox/choir-sight](https://github.com/Removeableox/choir-sight).
-2. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions** (or enable via API with `build_type=workflow`).
-3. The workflow builds `dist/` and deploys Pages.
-4. Friends can open the live URL and **Add to Home Screen** on supported browsers.
+2. Pages → Source: **GitHub Actions**.
+3. Friends open the live URL; **Add to Home Screen** works on supported browsers.
 
 ## Shortcuts (in play)
 
@@ -64,4 +83,4 @@ Hosted at **https://removeableox.github.io/choir-sight/** via `.github/workflows
 
 ## Privacy
 
-Microphone audio is processed on-device only. No accounts, no uploads. Installable hosted builds cache the app shell via a service worker for offline practice.
+Microphone audio is processed on-device only. Account data (when signed in) lives in your Supabase project under RLS — users can only read/write their own rows. Installable hosted builds cache the app shell via a service worker for offline practice; attempts queue locally and sync when online.

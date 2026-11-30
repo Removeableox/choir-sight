@@ -11,12 +11,15 @@ import type { CardResult, PlayerProgress, RunState } from '../../lib/game'
 import { rankFromXp, xpProgressInLevel } from '../../lib/game'
 import type { PartId } from '../../lib/music/types'
 import { VOICE_PARTS } from '../../lib/music/parts'
+import type { SyncStatus } from '../../lib/sync/queue'
+import { SyncIndicator } from './SyncIndicator'
 
 interface GameHUDProps {
   progress: PlayerProgress
   run: RunState
   partId: PartId
   choirMuted: boolean
+  syncStatus?: SyncStatus
   onHome: () => void
   onMap: () => void
   onTrophies: () => void
@@ -48,6 +51,7 @@ export function GameHUD({
   run,
   partId,
   choirMuted,
+  syncStatus = 'guest',
   onHome,
   onMap,
   onTrophies,
@@ -86,9 +90,12 @@ export function GameHUD({
             </div>
           </div>
         ) : (
-          <span className="free-label">FREE PRACTICE</span>
+          <span className="free-label">
+            {run.mode === 'weakspots' ? 'WEAK SPOTS' : 'FREE PRACTICE'}
+          </span>
         )}
         <div className="hud-right">
+          <SyncIndicator status={syncStatus} />
           <div className="stat-chip score" data-testid="score-chip">
             <span>SCORE</span>
             <strong>{run.score}</strong>

@@ -32,6 +32,9 @@ import type {
 import { createMicDetector, type MicPermissionState } from '../lib/pitch/micDetector'
 import { pitchFromName } from '../lib/music/pitch'
 import { ensureAudioRunning } from '../lib/audio/synth'
+import { adaptiveWeights, pickWeighted } from '../lib/mastery/engine'
+import type { MasteryState } from '../lib/mastery/types'
+import { emptyMastery } from '../lib/mastery/engine'
 
 export interface SessionStats {
   completed: number
@@ -118,6 +121,9 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const [showNoteName, setShowNoteName] = useState(false)
   const [userRangeMinMidi, setUserRangeMinMidi] = useState<number | null>(null)
   const [userRangeMaxMidi, setUserRangeMaxMidi] = useState<number | null>(null)
+  const [adaptive, setAdaptive] = useState(true)
+  const [forcePool, setForcePool] = useState<number[] | null>(null)
+  const masteryRef = useRef<MasteryState>(emptyMastery())
 
   const [currentPitch, setCurrentPitch] = useState<Pitch>(() =>
     generateSingleNote('soprano', resolveKey('C')),
@@ -175,6 +181,22 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     (nextPart: PartId, nextKey: KeyDefinition, nextMode: ModeId, nextLen: 4 | 6, avoid?: number | null) => {
       const range = effectiveMidiRange(nextPart, userRangeMinMidi, userRangeMaxMidi)
       const rangeOpts = { minMidi: range.minMidi, maxMidi: range.maxMidi }
+      const weightForMidi =
+        adaptive && !forcePool
+          ? (midi: number) => {
+              const pool = [midi]
+              const w = adaptiveWeights(pool, nextPart, masteryRef.current)
+              return w[0] ?? 0.5
+            }
+          : undefined
+      // For adaptive singles, rebuild weight across full candidate range via force pick helper
+      const adaptivePick =
+        adaptive && !forcePool
+          ? (candidates: number[]) => {
+              const weights = adaptiveWeights(candidates, nextPart, masteryRef.current)
+              return pickWeighted(candidates, weights)
+            }
+          : null
       if (nextMode === 'phrase') {
         const p = generatePhrase(nextPart, nextKey, { length: nextLen, ...rangeOpts })
         setPhrase(p)
@@ -190,6 +212,16 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
         const note = generateSingleNote(nextPart, nextKey, {
           chromatic,
           avoidMidi: avoid ?? null,
+          forcePool: forcePool ?? undefined,
+          weightForMidi: forcePool
+            ? undefined
+            : adaptivePick
+              ? (midi) => {
+                  // Relative weakness from mastery cell
+                  const cell = masteryRef.current.byPitch[`${nextPart}:${midi}`]
+                  return Math.max(0.05, 1.05 - (cell?.mastery ?? 0.4))
+                }
+              : weightForMidi,
           ...rangeOpts,
         })
         setPhrase([])
@@ -210,7 +242,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       cardStartRef.current = performance.now()
       demoOverrideRef.current = null
     },
-    [chromatic, userRangeMinMidi, userRangeMaxMidi],
+    [chromatic, userRangeMinMidi, userRangeMaxMidi, adaptive, forcePool],
   )
 
   useEffect(() => {
@@ -248,6 +280,8 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       phraseLength?: 4 | 6
       chromatic?: boolean
       distractor?: boolean
+      adaptive?: boolean
+      forcePool?: number[] | null
     }) => {
       if (cfg.partId) setPartId(cfg.partId)
       if (cfg.keyId) setKeyId(cfg.keyId)
@@ -255,9 +289,15 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       if (cfg.phraseLength) setPhraseLength(cfg.phraseLength)
       if (cfg.chromatic !== undefined) setChromatic(cfg.chromatic)
       if (cfg.distractor !== undefined) setDistractor(cfg.distractor)
+      if (cfg.adaptive !== undefined) setAdaptive(cfg.adaptive)
+      if (cfg.forcePool !== undefined) setForcePool(cfg.forcePool)
     },
     [],
   )
+
+  const setMasterySnapshot = useCallback((m: MasteryState) => {
+    masteryRef.current = m
+  }, [])
 
   const nextCard = useCallback(() => {
     const key = keyId === 'random' ? resolveKey('random') : resolvedKey
@@ -651,6 +691,11 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     userRangeMinMidi,
     userRangeMaxMidi,
     setUserRange,
+    adaptive,
+    setAdaptive,
+    forcePool,
+    setForcePool,
+    setMasterySnapshot,
     currentPitch,
     phrase,
     phraseIndex,

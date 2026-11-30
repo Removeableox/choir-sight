@@ -1,6 +1,6 @@
 import type { KeyId, ModeId, PartId } from '../music/types'
 
-export type PlayMode = 'campaign' | 'daily' | 'free'
+export type PlayMode = 'campaign' | 'daily' | 'free' | 'weakspots'
 
 export type RatingTier = 'virtuoso' | 'lockedIn' | 'steady' | 'assisted'
 

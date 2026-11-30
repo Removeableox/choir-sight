@@ -94,9 +94,10 @@ export function StaffNotation({
       const scale = spacingPx / VF_LINE_SPACING
       const logicalW = Math.max(160, Math.round(cssW / scale))
 
-      // Generous canvas first — clefs + stems + ledgers need room; we crop via getBBox after.
-      const staveY = Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 3) // ~55
-      const canvasH = staveY + VF_STAFF_SPAN + Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 4) // ~55+40+65
+      // Tall canvas first so down-stems / low ledgers are actually drawn (not clipped
+      // by the SVG viewport) before we crop with getBBox.
+      const staveY = Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 4) // ~65
+      const canvasH = staveY + VF_STAFF_SPAN + Math.ceil(VF_LINE_SPACING * 14) // room for long stems
 
       host.innerHTML = ''
       host.style.maxWidth = '100%'
@@ -208,11 +209,28 @@ export function StaffNotation({
         }
       }
 
-      // Ensure at least ±2.5 spaces around the five-line staff itself
+      // Ensure at least ±2.5 spaces around the five-line staff itself,
+      // plus extra stem room so CSS height matches painted ink.
       const staffTop = staveY
       const staffBot = staveY + VF_STAFF_SPAN
-      minY = Math.min(minY, staffTop - VF_LEDGER_ROOM)
-      maxY = Math.max(maxY, staffBot + VF_LEDGER_ROOM)
+      const stemRoom = VF_LINE_SPACING * 6
+      minY = Math.min(minY, staffTop - VF_LEDGER_ROOM - stemRoom * 0.35)
+      maxY = Math.max(maxY, staffBot + VF_LEDGER_ROOM + stemRoom)
+
+      // Prefer SVG getBBox again after notes exist (includes stems/ledgers).
+      if (svgEl) {
+        try {
+          const gb2 = svgEl.getBBox()
+          if (gb2.width > 0 && gb2.height > 0) {
+            minX = Math.min(minX, gb2.x)
+            minY = Math.min(minY, gb2.y)
+            maxX = Math.max(maxX, gb2.x + gb2.width)
+            maxY = Math.max(maxY, gb2.y + gb2.height)
+          }
+        } catch {
+          /* ignore */
+        }
+      }
 
       const vbX = minX - pad
       const vbY = minY - pad

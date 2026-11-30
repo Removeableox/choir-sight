@@ -29,7 +29,7 @@ import type { CardCompleteInfo } from './usePracticeSession'
 
 export type { CardCompleteInfo }
 
-export type AppView = 'home' | 'play' | 'results'
+export type AppView = 'home' | 'play' | 'results' | 'stats'
 
 declare global {
   interface Window {
@@ -126,6 +126,32 @@ export function useGameController() {
     setSummary(null)
     setView('play')
     return nextRun
+  }, [])
+
+  const startWeakSpots = useCallback(() => {
+    const nextRun = createRun({
+      mode: 'weakspots',
+      levelId: null,
+      seed: `weak-${Date.now()}`,
+      cardCount: 8,
+    })
+    setActiveLevel(null)
+    setRun(nextRun)
+    setSummary(null)
+    setView('play')
+    return nextRun
+  }, [])
+
+  const goStats = useCallback(() => {
+    setView('stats')
+    setRun(null)
+    setSummary(null)
+    setActiveLevel(null)
+  }, [])
+
+  const replaceProgress = useCallback((p: PlayerProgress) => {
+    setProgress(p)
+    saveProgress(p)
   }, [])
 
   /**
@@ -467,6 +493,9 @@ export function useGameController() {
     startCampaign,
     startDaily,
     startFree,
+    startWeakSpots,
+    goStats,
+    replaceProgress,
     handleCardComplete,
     skipCard,
     setPreferredPart,

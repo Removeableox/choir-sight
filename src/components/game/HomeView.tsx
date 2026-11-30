@@ -1,5 +1,6 @@
 import {
   Calendar,
+  Crosshair,
   Flame,
   HelpCircle,
   Info,
@@ -10,12 +11,14 @@ import {
   Share2,
   Star,
   Unlock,
+  BarChart3,
 } from 'lucide-react'
 import { useState } from 'react'
 import type { LevelConfig, PlayerProgress } from '../../lib/game'
 import { rankFromXp, utcDateKey, xpProgressInLevel } from '../../lib/game'
 import { shareApp } from '../../lib/share/shareApp'
 import { VOICE_PARTS } from '../../lib/music/parts'
+import { ProfileChip } from './ProfileChip'
 
 interface HomeViewProps {
   progress: PlayerProgress
@@ -24,11 +27,15 @@ interface HomeViewProps {
   onStartLevel: (id: number) => void
   onDaily: () => void
   onFree: () => void
+  onWeakSpots?: () => void
+  onStats?: () => void
   onTrophies: () => void
   onSettings?: () => void
   onHelp?: () => void
   onAbout?: () => void
   onToggleUnlockAll: () => void
+  onSignIn?: () => void
+  onToast?: (text: string, tone?: 'info' | 'error' | 'success') => void
 }
 
 export function HomeView({
@@ -38,11 +45,15 @@ export function HomeView({
   onStartLevel,
   onDaily,
   onFree,
+  onWeakSpots,
+  onStats,
   onTrophies,
   onSettings,
   onHelp,
   onAbout,
   onToggleUnlockAll,
+  onSignIn,
+  onToast,
 }: HomeViewProps) {
   const rank = rankFromXp(progress.xp)
   const xp = xpProgressInLevel(progress.xp)
@@ -59,6 +70,9 @@ export function HomeView({
 
   return (
     <div className="game-home" data-testid="home-view">
+      <div className="home-top-row">
+        {onSignIn && onToast && <ProfileChip onSignIn={onSignIn} onToast={onToast} />}
+      </div>
       <header className="home-hero panel-game">
         <div>
           <p className="eyebrow">Choir Sight · Season Dive</p>
@@ -110,6 +124,16 @@ export function HomeView({
         <button type="button" className="btn-game" onClick={onFree} data-testid="free-practice">
           <Play size={18} /> Free Practice
         </button>
+        {onWeakSpots && (
+          <button type="button" className="btn-game" onClick={onWeakSpots} data-testid="weak-spots">
+            <Crosshair size={18} /> Weak Spots
+          </button>
+        )}
+        {onStats && (
+          <button type="button" className="btn-game" onClick={onStats} data-testid="open-stats">
+            <BarChart3 size={18} /> Stats
+          </button>
+        )}
         <button type="button" className="btn-game" onClick={onTrophies} data-testid="open-trophies">
           <Star size={18} /> Trophies
         </button>
