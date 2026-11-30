@@ -1,3 +1,10 @@
+import {
+  applyXp,
+  defaultProgress,
+  ingestCardResults,
+  recordLevelStars,
+} from './progress'
+import { createRun, summarizeRun } from './scoring'
 import type { AchievementDef, CardResult, PlayerProgress, RunSummary } from './types'
 
 export const ACHIEVEMENTS: AchievementDef[] = [
@@ -69,11 +76,14 @@ export function evaluateAchievements(
     lastResult?: CardResult
     runSummary?: RunSummary
     levelHadDistractor?: boolean
+    now?: string
   } = {},
 ): { progress: PlayerProgress; unlocked: string[] } {
-  const next = {
+  const now = opts.now ?? new Date().toISOString()
+  const next: PlayerProgress = {
     ...progress,
     achievements: { ...progress.achievements },
+    achievementUnlockedAt: { ...progress.achievementUnlockedAt },
     achievementProgress: { ...progress.achievementProgress },
   }
   const unlocked: string[] = []
@@ -81,6 +91,7 @@ export function evaluateAchievements(
   const grant = (id: string) => {
     if (!next.achievements[id]) {
       next.achievements[id] = true
+      next.achievementUnlockedAt[id] = now
       unlocked.push(id)
     }
   }
@@ -92,9 +103,6 @@ export function evaluateAchievements(
   if (next.phraseCompletes >= 5) grant('phrase-singer')
   if (next.keysPlayed.length >= 6) grant('key-hopper')
   if (next.dailyCompletes >= 3) grant('daily-diver')
-  if ((next.levelStars['10'] ?? 0) >= 1 || next.unlockedLevels.includes(10)) {
-    // cleared level 10 if stars recorded
-  }
   if ((next.levelStars['10'] ?? 0) >= 1) grant('section-master')
 
   if (opts.lastResult) {
@@ -118,9 +126,6 @@ export function evaluateAchievements(
     if (opts.runSummary.mode === 'campaign' && opts.runSummary.levelId === 10) {
       grant('section-master')
     }
-    if (opts.runSummary.mode === 'daily') {
-      next.achievementProgress['daily-diver'] = next.dailyCompletes
-    }
   }
 
   next.achievementProgress['octave-ironclad'] = Math.min(10, next.cleanLocks)
@@ -129,4 +134,49 @@ export function evaluateAchievements(
   next.achievementProgress['daily-diver'] = Math.min(3, next.dailyCompletes)
 
   return { progress: next, unlocked }
+}
+
+/**
+ * Simulate a fresh profile completing a scored run — used by unit tests and
+ * to document the expected First Lock unlock path.
+ */
+export function progressAfterFreshRun(
+  results: CardResult[],
+  opts: {
+    levelId?: number
+    mode?: RunSummary['mode']
+    distractor?: boolean
+  } = {},
+): { progress: PlayerProgress; unlocked: string[]; summary: RunSummary } {
+  let progress = defaultProgress()
+  progress = ingestCardResults(progress, results)
+
+  let run = createRun({
+    mode: opts.mode ?? 'campaign',
+    levelId: opts.levelId ?? 1,
+    seed: 'fresh-run-test',
+    cardCount: results.length,
+  })
+  run = {
+    ...run,
+    results,
+    cardIndex: results.length,
+    score: results.reduce((a, r) => a + r.xp, 0),
+    xpEarned: results.reduce((a, r) => a + r.xp, 0),
+    bestCombo: results.reduce((a, r) => Math.max(a, r.comboAfter), 0),
+    octaveSlips: results.filter((r) => r.octaveSlip).length,
+  }
+
+  progress = applyXp(progress, run.xpEarned)
+  if (run.mode === 'campaign' && run.levelId) {
+    const stars = summarizeRun(run, progress.xp).stars
+    progress = recordLevelStars(progress, run.levelId, stars)
+  }
+  const summary = summarizeRun(run, progress.xp)
+  const evaluated = evaluateAchievements(progress, {
+    runSummary: summary,
+    levelHadDistractor: opts.distractor,
+    lastResult: results.find((r) => r.outcome !== 'skipped'),
+  })
+  return { ...evaluated, summary }
 }

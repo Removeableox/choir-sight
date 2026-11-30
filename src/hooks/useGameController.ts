@@ -7,6 +7,7 @@ import {
   defaultProgress,
   evaluateAchievements,
   getLevel,
+  ingestCardResults,
   isLevelUnlocked,
   loadProgress,
   rankFromXp,
@@ -36,7 +37,9 @@ declare global {
       goHome: () => void
       startLevel: (id: number) => unknown
       forceResults: () => void
+      simulateCampaignRun: (levelId?: number) => void
       getView: () => AppView
+      getProgress: () => PlayerProgress
     }
   }
 }
@@ -123,54 +126,70 @@ export function useGameController() {
     return nextRun
   }, [])
 
+  /**
+   * Finish a run using the latest progress snapshot (functional update) so we
+   * never wipe mid-run lock counters / achievements from handleCardComplete.
+   * Summary/view updates are scheduled from inside the updater so they always
+   * see the computed RunSummary (outer mutation was unreliable under Strict Mode).
+   */
   const finishRun = useCallback(
-    (finished: RunState, level: LevelConfig | null) => {
-      let nextProgress = { ...progress }
-      nextProgress = applyXp(nextProgress, finished.xpEarned)
-      if (finished.mode === 'campaign' && finished.levelId) {
-        const stars = summarizeRun(finished, nextProgress.xp).stars
-        nextProgress = recordLevelStars(nextProgress, finished.levelId, stars)
-        if (level?.mode === 'phrase') {
-          nextProgress = {
-            ...nextProgress,
-            phraseCompletes: nextProgress.phraseCompletes + 1,
+    (
+      finished: RunState,
+      level: LevelConfig | null,
+      opts: { ingestLocks?: boolean } = {},
+    ) => {
+      setProgress((current) => {
+        let next = { ...current }
+        if (opts.ingestLocks) {
+          next = ingestCardResults(next, finished.results)
+        }
+        next = applyXp(next, finished.xpEarned)
+
+        if (finished.mode === 'campaign' && finished.levelId) {
+          const stars = summarizeRun(finished, next.xp).stars
+          next = recordLevelStars(next, finished.levelId, stars)
+          if (level?.mode === 'phrase') {
+            next = { ...next, phraseCompletes: next.phraseCompletes + 1 }
           }
         }
-      }
-      if (finished.mode === 'daily') {
-        const today = utcDateKey()
-        const streak = updateDailyStreak(
-          nextProgress.lastDailyDate,
-          today,
-          nextProgress.dailyStreak,
-        )
-        const stars = summarizeRun(finished, nextProgress.xp).stars
-        nextProgress = {
-          ...nextProgress,
-          dailyStreak: streak,
-          lastDailyDate: today,
-          dailyCompletes: nextProgress.dailyCompletes + 1,
-          todayBestScore: Math.max(nextProgress.todayBestScore, finished.score),
-          todayBestStars: Math.max(nextProgress.todayBestStars, stars) as 0 | 1 | 2 | 3,
-          phraseCompletes: nextProgress.phraseCompletes + 1,
-        }
-      }
-      if (finished.mode === 'free' && level?.mode === 'phrase') {
-        /* free phrase tracked per card */
-      }
 
-      const summaryOut = summarizeRun(finished, nextProgress.xp)
-      const { progress: withAch, unlocked } = evaluateAchievements(nextProgress, {
-        runSummary: summaryOut,
-        levelHadDistractor: level?.distractor ?? finished.mode === 'daily',
+        if (finished.mode === 'daily') {
+          const today = utcDateKey()
+          const streak = updateDailyStreak(
+            next.lastDailyDate,
+            today,
+            next.dailyStreak,
+          )
+          const stars = summarizeRun(finished, next.xp).stars
+          next = {
+            ...next,
+            dailyStreak: streak,
+            lastDailyDate: today,
+            dailyCompletes: next.dailyCompletes + 1,
+            todayBestScore: Math.max(next.todayBestScore, finished.score),
+            todayBestStars: Math.max(next.todayBestStars, stars) as 0 | 1 | 2 | 3,
+            phraseCompletes: next.phraseCompletes + 1,
+          }
+        }
+
+        const summaryOut = summarizeRun(finished, next.xp)
+        const { progress: withAch, unlocked } = evaluateAchievements(next, {
+          runSummary: summaryOut,
+          levelHadDistractor: level?.distractor ?? finished.mode === 'daily',
+          lastResult: finished.results.find((r) => r.outcome !== 'skipped'),
+        })
+        saveProgress(withAch)
+
+        queueMicrotask(() => {
+          setSummary(summaryOut)
+          if (unlocked.length) setLastUnlockedAchievements(unlocked)
+          setView('results')
+        })
+
+        return withAch
       })
-      setProgress(withAch)
-      saveProgress(withAch)
-      setLastUnlockedAchievements(unlocked)
-      setSummary(summaryOut)
-      setView('results')
     },
-    [progress],
+    [],
   )
 
   const handleCardComplete = useCallback(
@@ -258,7 +277,7 @@ export function useGameController() {
     setActiveLevel(null)
   }, [])
 
-  /** Playwright / demo helper to force a results screen without singing. */
+  /** Playwright helper: force a results screen and ingest lock stats for trophies. */
   const demoForceResults = useCallback(() => {
     let demoRun = createRun({
       mode: 'campaign',
@@ -275,20 +294,47 @@ export function useGameController() {
     }
     setActiveLevel(getLevel(1) ?? null)
     setRun(demoRun)
-    finishRun(demoRun, getLevel(1) ?? null)
+    finishRun(demoRun, getLevel(1) ?? null, { ingestLocks: true })
   }, [finishRun])
+
+  /** End-to-end campaign simulation without the mic — scores every card then finishes. */
+  const simulateCampaignRun = useCallback(
+    (levelId = 1) => {
+      const level = getLevel(levelId)
+      if (!level) return
+      let demoRun = createRun({
+        mode: 'campaign',
+        levelId,
+        seed: `sim-${levelId}-${Date.now()}`,
+        cardCount: level.cards,
+      })
+      for (let i = 0; i < level.cards; i++) {
+        demoRun = scoreCard(demoRun, {
+          lockMs: 900 + i * 80,
+          assisted: false,
+          octaveSlip: false,
+        }).run
+      }
+      setActiveLevel(level)
+      setRun(demoRun)
+      finishRun(demoRun, level, { ingestLocks: true })
+    },
+    [finishRun],
+  )
 
   useEffect(() => {
     window.__choirSightGame = {
       goHome,
       startLevel: (id: number) => startCampaign(id),
       forceResults: demoForceResults,
+      simulateCampaignRun,
       getView: () => view,
+      getProgress: () => progress,
     }
     return () => {
       delete window.__choirSightGame
     }
-  }, [goHome, startCampaign, demoForceResults, view])
+  }, [goHome, startCampaign, demoForceResults, simulateCampaignRun, view, progress])
 
   const campaignConfigForCard = useCallback(
     (level: LevelConfig, cardIndex: number): {

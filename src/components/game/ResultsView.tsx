@@ -1,14 +1,33 @@
 import { Copy, Map, Play, SkipForward, Star } from 'lucide-react'
-import { emojiResultGrid, type RunSummary } from '../../lib/game'
+import { emojiResultGrid, xpProgressInLevel, type RunSummary } from '../../lib/game'
 
 interface ResultsViewProps {
   summary: RunSummary
+  playerXp: number
   onNextLevel: (() => void) | null
   onReplay: () => void
   onMap: () => void
 }
 
-export function ResultsView({ summary, onNextLevel, onReplay, onMap }: ResultsViewProps) {
+function pipClass(outcome: string): string {
+  if (outcome === 'virtuoso' || outcome === 'lockedIn') return 'hit'
+  if (outcome === 'assisted') return 'assisted'
+  if (outcome === 'slip') return 'slip'
+  if (outcome === 'steady') return 'steady'
+  return 'skip'
+}
+
+export function ResultsView({
+  summary,
+  playerXp,
+  onNextLevel,
+  onReplay,
+  onMap,
+}: ResultsViewProps) {
+  const xpBar = xpProgressInLevel(playerXp)
+  const xpBefore = Math.max(0, playerXp - summary.xpEarned)
+  const beforeBar = xpProgressInLevel(xpBefore)
+
   const copyDaily = async () => {
     const grid = emojiResultGrid(summary.results)
     const text = `Choir Sight Daily ${summary.seed.replace('choir-daily-', '')}\n${grid}\nScore ${summary.score} · ${summary.stars}★ · ${summary.rankTitle}`
@@ -20,90 +39,108 @@ export function ResultsView({ summary, onNextLevel, onReplay, onMap }: ResultsVi
   }
 
   return (
-    <div className="results-view panel-game" data-testid="results-view">
-      <p className="eyebrow">Run Complete</p>
-      <h1 className="results-title">{summary.rankTitle}</h1>
-      <p className="results-bearing">{summary.bearing}</p>
+    <div className="results-shell" data-testid="results-shell">
+      <div className="results-view panel-game" data-testid="results-view">
+        <p className="eyebrow">Run Complete</p>
+        <h1 className="results-title">{summary.rankTitle}</h1>
+        <p className="results-bearing">{summary.bearing}</p>
 
-      <div className="star-display" data-testid="star-display">
-        {[1, 2, 3].map((n) => (
-          <Star
-            key={n}
-            size={36}
-            className={n <= summary.stars ? 'star-on' : 'star-off'}
-            fill={n <= summary.stars ? 'currentColor' : 'none'}
-          />
-        ))}
-      </div>
+        <div className="star-display" data-testid="star-display">
+          {[1, 2, 3].map((n) => (
+            <Star
+              key={n}
+              size={36}
+              className={n <= summary.stars ? 'star-on' : 'star-off'}
+              fill={n <= summary.stars ? 'currentColor' : 'none'}
+            />
+          ))}
+        </div>
 
-      <div className="results-stats">
-        <div>
-          <span>Score</span>
-          <strong>{summary.score}</strong>
+        <div className="results-stats">
+          <div>
+            <span>Score</span>
+            <strong>{summary.score}</strong>
+          </div>
+          <div>
+            <span>XP</span>
+            <strong>+{summary.xpEarned}</strong>
+          </div>
+          <div>
+            <span>Avg lock</span>
+            <strong>
+              {summary.avgLockSec !== null ? `${summary.avgLockSec.toFixed(1)}s` : '—'}
+            </strong>
+          </div>
+          <div>
+            <span>Best combo</span>
+            <strong>×{Math.max(1, summary.bestCombo)}</strong>
+          </div>
+          <div>
+            <span>Octave slips</span>
+            <strong>{summary.octaveSlips}</strong>
+          </div>
         </div>
-        <div>
-          <span>XP</span>
-          <strong>+{summary.xpEarned}</strong>
-        </div>
-        <div>
-          <span>Avg lock</span>
-          <strong>
-            {summary.avgLockSec !== null ? `${summary.avgLockSec.toFixed(1)}s` : '—'}
-          </strong>
-        </div>
-        <div>
-          <span>Best combo</span>
-          <strong>×{Math.max(1, summary.bestCombo)}</strong>
-        </div>
-        <div>
-          <span>Octave slips</span>
-          <strong>{summary.octaveSlips}</strong>
-        </div>
-      </div>
 
-      <div className="pip-row big" data-testid="results-pips">
-        {summary.results.map((r, i) => (
-          <span
-            key={i}
-            className={`pip ${
-              r.outcome === 'virtuoso' || r.outcome === 'lockedIn'
-                ? 'hit'
-                : r.outcome === 'assisted'
-                  ? 'assisted'
-                  : r.outcome === 'slip'
-                    ? 'slip'
-                    : r.outcome === 'steady'
-                      ? 'steady'
-                      : 'skip'
-            }`}
-            title={r.outcome}
-          />
-        ))}
-      </div>
+        <div className="results-xp" data-testid="results-xp-bar">
+          <div className="xp-row">
+            <span>LVL {xpBar.level}</span>
+            <div className="xp-track">
+              <div
+                className="xp-fill xp-fill-prev"
+                style={{ width: `${Math.round(beforeBar.ratio * 100)}%` }}
+              />
+              <div className="xp-fill" style={{ width: `${Math.round(xpBar.ratio * 100)}%` }} />
+            </div>
+            <span className="xp-num">+{summary.xpEarned} XP</span>
+          </div>
+        </div>
 
-      {summary.mode === 'daily' && (
-        <p className="emoji-grid" data-testid="emoji-grid">
-          {emojiResultGrid(summary.results)}
-        </p>
-      )}
+        <div className="pip-row big" data-testid="results-pips">
+          {summary.results.map((r, i) => (
+            <span key={i} className={`pip ${pipClass(r.outcome)}`} title={r.outcome} />
+          ))}
+        </div>
+        <div className="pip-legend" data-testid="pip-legend">
+          <span>
+            <i className="pip hit" /> Clean
+          </span>
+          <span>
+            <i className="pip assisted" /> Assisted
+          </span>
+          <span>
+            <i className="pip slip" /> Octave slip
+          </span>
+        </div>
 
-      <div className="results-actions">
-        {onNextLevel && (
-          <button type="button" className="btn-game primary" onClick={onNextLevel}>
-            <SkipForward size={18} /> Next Level
-          </button>
-        )}
-        <button type="button" className="btn-game" onClick={onReplay} data-testid="replay-run">
-          <Play size={18} /> Replay
-        </button>
-        <button type="button" className="btn-game" onClick={onMap}>
-          <Map size={18} /> Level Map
-        </button>
         {summary.mode === 'daily' && (
-          <button type="button" className="btn-game" onClick={() => void copyDaily()}>
-            <Copy size={18} /> Copy Result
-          </button>
+          <p className="emoji-grid" data-testid="emoji-grid">
+            {emojiResultGrid(summary.results)}
+          </p>
         )}
+
+        <div className="results-actions">
+          {onNextLevel && (
+            <button type="button" className="btn-game primary" onClick={onNextLevel}>
+              <SkipForward size={18} /> Next Level
+            </button>
+          )}
+          <button type="button" className="btn-game" onClick={onReplay} data-testid="replay-run">
+            <Play size={18} /> Replay
+          </button>
+          <button type="button" className="btn-game" onClick={onMap}>
+            <Map size={18} /> Level Map
+          </button>
+          {summary.mode === 'daily' && (
+            <button
+              type="button"
+              className="btn-game"
+              onClick={() => void copyDaily()}
+              data-testid="copy-result"
+            >
+              <Copy size={18} /> Copy Result
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

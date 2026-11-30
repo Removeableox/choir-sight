@@ -254,7 +254,8 @@ export default function App() {
 
             <div className="panel-game mic-pad" data-testid="mic-panel">
               {!practice.showMicPanel ? (
-                <div className="mic-cta">
+                <div className="mic-cta" data-testid="mic-cta">
+                  <Mic size={28} className="mic-cta-icon" />
                   <p>Enable the mic for octave-strict pitch locks. Hold ±35¢ for ~0.5s.</p>
                   <button
                     type="button"
@@ -266,24 +267,28 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                <PitchMeter
-                  centsOff={practice.centsOff}
-                  detectedName={practice.detectedName}
-                  targetName={practice.activeTarget.name}
-                  revealTargetName={
-                    practice.showNoteName || practice.locked || practice.assistedThisCard
-                  }
-                  holdProgress={practice.holdProgress}
-                  octaveSlip={practice.octaveSlip}
-                  coaching={practice.coaching}
-                  locked={practice.locked}
-                  micActive={practice.micPermission === 'granted' || practice.showMicPanel}
-                />
-              )}
-              {practice.octaveSlip && (
-                <div className="octave-guard" data-testid="octave-guard">
-                  Octave Guard — combo reset
-                </div>
+                <>
+                  <PitchMeter
+                    centsOff={practice.centsOff}
+                    detectedName={practice.detectedName}
+                    targetName={practice.activeTarget.name}
+                    revealTargetName={
+                      practice.showNoteName ||
+                      (practice.locked && !practice.octaveSlip) ||
+                      practice.assistedThisCard
+                    }
+                    holdProgress={practice.holdProgress}
+                    octaveSlip={practice.octaveSlip}
+                    coaching={practice.coaching}
+                    locked={practice.locked && !practice.octaveSlip}
+                    micActive={practice.micPermission === 'granted' || practice.showMicPanel}
+                  />
+                  {practice.octaveSlip && !practice.locked && (
+                    <div className="octave-guard" data-testid="octave-guard">
+                      Octave Guard — combo reset
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </section>
@@ -294,6 +299,7 @@ export default function App() {
         <div className="game-frame">
           <ResultsView
             summary={game.summary}
+            playerXp={game.progress.xp}
             onNextLevel={
               game.summary.mode === 'campaign' &&
               game.summary.levelId &&

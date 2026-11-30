@@ -1,6 +1,6 @@
 import type { PartId } from '../music/types'
 import { levelFromXp, rankFromXp } from './ranks'
-import type { PlayerProgress } from './types'
+import type { CardResult, PlayerProgress } from './types'
 
 export const STORAGE_KEY = 'choir-sight-progress-v1'
 
@@ -12,6 +12,7 @@ export function defaultProgress(preferredPart: PartId = 'bass'): PlayerProgress 
     unlockedLevels: [1],
     levelStars: {},
     achievements: {},
+    achievementUnlockedAt: {},
     achievementProgress: {},
     dailyStreak: 0,
     lastDailyDate: null,
@@ -34,7 +35,16 @@ export function loadProgress(): PlayerProgress {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return defaultProgress()
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>
-    return { ...defaultProgress(), ...parsed }
+    return {
+      ...defaultProgress(),
+      ...parsed,
+      achievements: { ...(parsed.achievements ?? {}) },
+      achievementUnlockedAt: { ...(parsed.achievementUnlockedAt ?? {}) },
+      achievementProgress: { ...(parsed.achievementProgress ?? {}) },
+      unlockedLevels: parsed.unlockedLevels?.length ? parsed.unlockedLevels : [1],
+      levelStars: { ...(parsed.levelStars ?? {}) },
+      keysPlayed: [...(parsed.keysPlayed ?? [])],
+    }
   } catch {
     return defaultProgress()
   }
@@ -78,4 +88,28 @@ export function trackKeyPlayed(progress: PlayerProgress, keyId: string): PlayerP
   if (keyId === 'random') return progress
   if (progress.keysPlayed.includes(keyId)) return progress
   return { ...progress, keysPlayed: [...progress.keysPlayed, keyId] }
+}
+
+/** Fold a finished run's card results into lifetime lock counters (for demos / catch-up). */
+export function ingestCardResults(
+  progress: PlayerProgress,
+  results: CardResult[],
+): PlayerProgress {
+  let next = { ...progress }
+  for (const r of results) {
+    if (r.outcome === 'skipped') continue
+    next = {
+      ...next,
+      totalLocks: next.totalLocks + 1,
+      cleanLocks:
+        !r.octaveSlip && !r.assisted ? next.cleanLocks + 1 : next.cleanLocks,
+      fastestLockMs:
+        r.lockMs === null
+          ? next.fastestLockMs
+          : next.fastestLockMs === null
+            ? r.lockMs
+            : Math.min(next.fastestLockMs, r.lockMs),
+    }
+  }
+  return next
 }

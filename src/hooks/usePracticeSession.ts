@@ -306,9 +306,16 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       setOctaveSlip(result.octaveSlip)
       setCoaching(result.coaching)
 
-      if (result.octaveSlip && !slippedThisNoteRef.current) {
-        slippedThisNoteRef.current = true
-        setStats((s) => ({ ...s, octaveSlips: s.octaveSlips + 1, streak: 0 }))
+      if (result.octaveSlip) {
+        // Exclusive: slip clears lock + hold so UI never shows Locked In + Slip together
+        setLocked(false)
+        holdStartRef.current = null
+        setHoldMs(0)
+        if (!slippedThisNoteRef.current) {
+          slippedThisNoteRef.current = true
+          setStats((s) => ({ ...s, octaveSlips: s.octaveSlips + 1, streak: 0 }))
+        }
+        return
       }
 
       if (result.matched && !advancingRef.current) {
@@ -322,7 +329,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       } else if (!result.matched) {
         holdStartRef.current = null
         setHoldMs(0)
-        if (!result.octaveSlip) setLocked(false)
+        setLocked(false)
       }
     },
     [completeNote],
@@ -445,12 +452,18 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
           return
         }
         if (demoMode === 'inTune') {
+          setLocked(false)
+          setOctaveSlip(false)
+          setCoaching(null)
           applyMatchSample(target.midi + 0.05)
           setHoldMs(220)
           holdStartRef.current = performance.now() - 220
           return
         }
         if (demoMode === 'octaveHigh') {
+          setLocked(false)
+          setHoldMs(0)
+          holdStartRef.current = null
           applyMatchSample(target.midi + 12)
           return
         }

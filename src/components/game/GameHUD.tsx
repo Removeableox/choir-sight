@@ -55,7 +55,7 @@ export function GameHUD({
 
   return (
     <header className="game-hud panel-game" data-testid="game-hud">
-      <div className="hud-left">
+      <div className="hud-top">
         <div className="hud-rank">
           <span className="hud-level">LVL {xp.level}</span>
           <span className="hud-rank-title">{rank.title}</span>
@@ -65,8 +65,8 @@ export function GameHUD({
         </div>
       </div>
 
-      <div className="hud-center">
-        {showCards && (
+      <div className="hud-stats-row">
+        {showCards ? (
           <div className="round-progress" data-testid="round-progress">
             <span>
               CARD {cardNum} / {run.cardCount}
@@ -77,27 +77,27 @@ export function GameHUD({
               ))}
             </div>
           </div>
+        ) : (
+          <span className="free-label">FREE PRACTICE</span>
         )}
-        {!showCards && <span className="free-label">FREE PRACTICE</span>}
-      </div>
-
-      <div className="hud-right">
-        <div className="stat-chip score" data-testid="score-chip">
-          <span>SCORE</span>
-          <strong>{run.score}</strong>
-        </div>
-        <div
-          className={`stat-chip combo ${run.combo >= 2 ? 'hot' : ''}`}
-          data-testid="combo-chip"
-        >
-          <Flame size={16} />
-          <strong>×{Math.max(1, run.combo)}</strong>
-        </div>
-        {xpPop && (
-          <div className="xp-pop" data-testid="xp-pop">
-            +{xpPop.xp} XP {xpPop.mult > 1 ? `×${xpPop.mult}` : ''}
+        <div className="hud-right">
+          <div className="stat-chip score" data-testid="score-chip">
+            <span>SCORE</span>
+            <strong>{run.score}</strong>
           </div>
-        )}
+          <div
+            className={`stat-chip combo ${run.combo >= 2 ? 'hot' : ''}`}
+            data-testid="combo-chip"
+          >
+            <Flame size={16} />
+            <strong>×{Math.max(1, run.combo)}</strong>
+          </div>
+          {xpPop && (
+            <div className="xp-pop" data-testid="xp-pop">
+              +{xpPop.xp} XP {xpPop.mult > 1 ? `×${xpPop.mult}` : ''}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="hud-icons">
@@ -133,8 +133,8 @@ export function GameHUD({
           data-testid={`part-${partId}`}
           title="Cycle voice part"
         >
-          {VOICE_PARTS[partId].shortLabel}
-          <span>{VOICE_PARTS[partId].label}</span>
+          <span className="part-emblem">{VOICE_PARTS[partId].shortLabel}</span>
+          <span className="part-name">{VOICE_PARTS[partId].label}</span>
         </button>
         <button
           type="button"

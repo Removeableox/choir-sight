@@ -74,7 +74,7 @@ describe('achievements', () => {
   it('unlocks first lock and lightning ear', () => {
     let p = defaultProgress()
     p = { ...p, totalLocks: 1, cleanLocks: 1, fastestLockMs: 900 }
-    const { unlocked } = evaluateAchievements(p, {
+    const { unlocked, progress } = evaluateAchievements(p, {
       lastResult: {
         outcome: 'virtuoso',
         tier: 'virtuoso',
@@ -84,9 +84,26 @@ describe('achievements', () => {
         assisted: false,
         comboAfter: 1,
       },
+      now: '2026-11-30T12:00:00.000Z',
     })
     expect(unlocked).toContain('first-lock')
     expect(unlocked).toContain('lightning-ear')
     expect(unlocked).toContain('virtuoso-spark')
+    expect(progress.achievementUnlockedAt['first-lock']).toBe('2026-11-30T12:00:00.000Z')
+  })
+
+  it('fresh profile completing a run unlocks First Lock and next level', async () => {
+    const { progressAfterFreshRun } = await import('./achievements')
+    const { createRun, scoreCard } = await import('./scoring')
+    let run = createRun({ mode: 'campaign', levelId: 1, seed: 't', cardCount: 5 })
+    for (let i = 0; i < 5; i++) {
+      run = scoreCard(run, { lockMs: 1000, assisted: false, octaveSlip: false }).run
+    }
+    const { progress, unlocked } = progressAfterFreshRun(run.results, { levelId: 1 })
+    expect(unlocked).toContain('first-lock')
+    expect(progress.achievements['first-lock']).toBe(true)
+    expect(progress.totalLocks).toBe(5)
+    expect(progress.unlockedLevels).toContain(2)
+    expect(progress.levelStars['1']).toBeGreaterThanOrEqual(1)
   })
 })

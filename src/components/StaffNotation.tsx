@@ -58,13 +58,13 @@ export function StaffNotation({
       if (cancelled || !hostRef.current) return
 
       const noteCount = Math.max(1, pitches.length)
-      // Phrase fills ~90% of the card; single note is a compact centered measure
+      // Phrase fills the card; single note is a larger centered measure (hero staff)
       const drawWidth =
         layout === 'single'
-          ? Math.min(360, Math.max(280, Math.round(availWidth * 0.42)))
-          : Math.max(300, Math.round(availWidth * 0.9))
-      const height = 210
-      const staveY = 46
+          ? Math.min(520, Math.max(340, Math.round(availWidth * 0.62)))
+          : Math.max(300, Math.round(availWidth * 0.94))
+      const height = layout === 'single' ? 248 : 230
+      const staveY = layout === 'single' ? 52 : 44
 
       host.innerHTML = ''
       host.style.width = '100%'

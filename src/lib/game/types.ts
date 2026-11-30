@@ -70,6 +70,8 @@ export interface PlayerProgress {
   unlockedLevels: number[]
   levelStars: Record<string, 0 | 1 | 2 | 3>
   achievements: Record<string, boolean>
+  /** ISO timestamps for when each achievement was first unlocked */
+  achievementUnlockedAt: Record<string, string>
   achievementProgress: Record<string, number>
   dailyStreak: number
   lastDailyDate: string | null

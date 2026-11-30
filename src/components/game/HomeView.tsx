@@ -1,6 +1,6 @@
 import { Calendar, Flame, Lock, Map, Play, Star, Unlock } from 'lucide-react'
 import type { LevelConfig, PlayerProgress } from '../../lib/game'
-import { rankFromXp, xpProgressInLevel } from '../../lib/game'
+import { rankFromXp, utcDateKey, xpProgressInLevel } from '../../lib/game'
 
 interface HomeViewProps {
   progress: PlayerProgress
@@ -25,6 +25,8 @@ export function HomeView({
 }: HomeViewProps) {
   const rank = rankFromXp(progress.xp)
   const xp = xpProgressInLevel(progress.xp)
+  const today = utcDateKey()
+  const dailyNum = Number(today.replace(/-/g, '').slice(-4))
 
   return (
     <div className="game-home" data-testid="home-view">
@@ -49,15 +51,29 @@ export function HomeView({
         </div>
       </header>
 
-      <section className="home-actions">
-        <button type="button" className="btn-game primary" onClick={onDaily} data-testid="daily-run">
-          <Calendar size={18} /> Daily Run · 7 Cards
-          {progress.dailyStreak > 0 && (
+      <section className="daily-feature panel-game" data-testid="daily-feature">
+        <div className="daily-feature-main">
+          <p className="eyebrow">
+            <Calendar size={14} /> Daily Run #{dailyNum}
+          </p>
+          <h2>7-Card Gauntlet</h2>
+          <p className="daily-date">{today} · same seed for everyone today</p>
+          <div className="daily-meta">
             <span className="pill-fire">
-              <Flame size={14} /> {progress.dailyStreak}d
+              <Flame size={14} /> {progress.dailyStreak > 0 ? `${progress.dailyStreak}d streak` : 'Start a streak'}
             </span>
-          )}
+            <span className="daily-best">
+              Best today: {progress.todayBestScore > 0 ? `${progress.todayBestScore} pts` : '—'}
+              {progress.todayBestStars > 0 ? ` · ${progress.todayBestStars}★` : ''}
+            </span>
+          </div>
+        </div>
+        <button type="button" className="btn-game primary daily-start" onClick={onDaily} data-testid="daily-run">
+          <Play size={18} /> Start Daily
         </button>
+      </section>
+
+      <section className="home-actions">
         <button type="button" className="btn-game" onClick={onFree} data-testid="free-practice">
           <Play size={18} /> Free Practice
         </button>
@@ -95,12 +111,14 @@ export function HomeView({
                 disabled={!unlocked}
                 onClick={() => onStartLevel(level.id)}
                 data-testid={`level-${level.id}`}
+                data-unlocked={unlocked ? '1' : '0'}
+                data-stars={stars}
               >
                 <div className="level-top">
                   <span className="level-num">{level.id}</span>
-                  {!unlocked && <Lock size={14} />}
-                  {unlocked && stars > 0 && (
-                    <span className="star-row">
+                  {!unlocked && <Lock size={14} data-testid={`level-${level.id}-lock`} />}
+                  {unlocked && (
+                    <span className="star-row" data-testid={`level-${level.id}-stars`}>
                       {Array.from({ length: 3 }, (_, i) => (
                         <Star
                           key={i}
