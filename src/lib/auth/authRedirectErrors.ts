@@ -20,14 +20,15 @@ const FRIENDLY: Array<{ match: RegExp; message: string }> = [
   },
 ]
 
-export function friendlyAuthErrorMessage(raw: string): string {
+export function friendlyAuthErrorMessage(raw: string, fallback?: string): string {
   const text = raw.trim()
-  if (!text) return 'Sign-in didn’t complete. Please try again.'
+  if (!text && !fallback) return 'Sign-in didn’t complete. Please try again.'
   for (const row of FRIENDLY) {
-    if (row.match.test(text)) return row.message
+    if (text && row.match.test(text)) return row.message
+    if (fallback && row.match.test(fallback)) return row.message
   }
-  // Prefer human description over error codes when both appear.
-  return text.length > 180 ? `${text.slice(0, 177)}…` : text
+  const out = (fallback || text || 'Sign-in didn’t complete. Please try again.').trim()
+  return out.length > 180 ? `${out.slice(0, 177)}…` : out
 }
 
 export interface AuthRedirectError {
@@ -58,9 +59,8 @@ export function consumeAuthRedirectError(
     ? decodeURIComponent(errorDescription.replace(/\+/g, ' '))
     : ''
   const raw = [error, errorCode, decodedDescription].filter(Boolean).join(' — ')
-  const message = friendlyAuthErrorMessage(decodedDescription || raw || error)
+  const message = friendlyAuthErrorMessage(raw, decodedDescription || error)
 
-  // Clean the URL so a refresh doesn’t re-toast.
   for (const key of ['error', 'error_code', 'error_description', 'error_uri', 'state']) {
     url.searchParams.delete(key)
     hashParams.delete(key)
