@@ -17,9 +17,12 @@ vi.mock('../../config', () => ({
 }))
 
 describe('AuthModal guest fallback', () => {
-  it('shows guest continue when Supabase is not configured', () => {
-    render(<AuthModal onClose={() => {}} onToast={() => {}} />)
+  it('shows a compact centered card when Supabase is not configured', () => {
+    const { container } = render(<AuthModal onClose={() => {}} onToast={() => {}} />)
     expect(screen.getByTestId('auth-guest')).toBeTruthy()
     expect(screen.getByText(/Accounts coming soon/i)).toBeTruthy()
+    expect(container.querySelector('.auth-guest-card')).toBeTruthy()
+    expect(container.querySelector('.modal-backdrop')).toBeTruthy()
+    expect(container.querySelector('.drawer')).toBeNull()
   })
 })

@@ -20,24 +20,22 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
 
   if (!isSupabaseConfigured()) {
     return (
-      <div className="drawer-backdrop" data-testid="auth-modal">
-        <aside className="drawer panel-game" role="dialog" aria-label="Sign in">
+      <div className="modal-backdrop" data-testid="auth-modal">
+        <div className="modal-card panel-game auth-guest-card" role="dialog" aria-label="Sign in">
           <div className="modal-head">
             <h2>Accounts coming soon</h2>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
               <X size={18} />
             </button>
           </div>
-          <div className="drawer-body">
-            <p className="settings-hint">
-              Supabase keys are not configured in this build. Keep practicing as a guest — progress
-              stays on this device. When keys are added, you can sign in and sync across phones.
-            </p>
-            <button type="button" className="btn-game primary" onClick={onClose} data-testid="auth-guest">
-              Continue as guest
-            </button>
-          </div>
-        </aside>
+          <p className="settings-hint">
+            Supabase keys are not configured in this build. Keep practicing as a guest — progress
+            stays on this device. When keys are added, you can sign in and sync across phones.
+          </p>
+          <button type="button" className="btn-game primary" onClick={onClose} data-testid="auth-guest">
+            Continue as guest
+          </button>
+        </div>
       </div>
     )
   }

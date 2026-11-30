@@ -32,7 +32,7 @@ function progressPayload(part = 'bass') {
     phraseCompletes: 2,
     keysPlayed: ['C'],
     dailyCompletes: 1,
-    unlockAll: true,
+    unlockAll: false,
     preferredPart: part,
     onboardingComplete: true,
     userRangeMinMidi: null,

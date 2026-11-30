@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   adaptiveWeights,
   emptyMastery,
+  formatWeakSpotLabel,
   recordAttempt,
+  staffPositionLabel,
+  staffZoneFor,
   topWeakSpots,
   weakSpotDrillMidis,
+  weakSpotTraits,
 } from './engine'
 
 describe('mastery engine', () => {
@@ -107,5 +111,54 @@ describe('mastery engine', () => {
     const pool = weakSpotDrillMidis(state, 'bass', 5)
     expect(pool.length).toBe(5)
     expect(pool).toEqual(expect.arrayContaining([41, 43, 45]))
+  })
+
+  it('labels G2 as bottom line and F2 as just below (not ledger)', () => {
+    expect(staffPositionLabel('bass', 43)).toBe('bottom line')
+    expect(staffPositionLabel('bass', 41)).toBe('just below the staff')
+    expect(staffZoneFor('bass', 43)).toBe('staff')
+    expect(staffZoneFor('bass', 41)).toBe('ledger-below')
+    expect(staffZoneFor('bass', 40)).toBe('ledger-below')
+  })
+
+  it('formats weak-spot copy without part suffix and only real traits', () => {
+    const traits = weakSpotTraits({
+      attempts: 4,
+      hits: 0,
+      slipRate: 1,
+      avgLockMs: null,
+    })
+    expect(traits).toEqual(['slips up an octave 100% of the time'])
+    expect(formatWeakSpotLabel('G2, bottom line', traits)).toBe(
+      'G2, bottom line — slips up an octave 100% of the time',
+    )
+    expect(formatWeakSpotLabel('D4, 2 ledger lines above', ['slow (avg 3.8s)'])).toBe(
+      'D4, 2 ledger lines above — slow (avg 3.8s)',
+    )
+  })
+
+  it('topWeakSpots labels omit voice-part suffix', () => {
+    let state = emptyMastery()
+    for (let i = 0; i < 4; i++) {
+      state = recordAttempt(state, {
+        part: 'bass',
+        clef: 'bass',
+        keyId: 'C',
+        midiTarget: 43,
+        midiSung: 55,
+        octaveError: true,
+        centsError: 1200,
+        timeToLockMs: null,
+        result: 'slip',
+        mode: 'free',
+        choirOn: false,
+        phrasePosition: null,
+      })
+    }
+    const spot = topWeakSpots(state, 1)[0]!
+    expect(spot.headline).toBe('G2, bottom line')
+    expect(spot.label).toMatch(/G2, bottom line/)
+    expect(spot.label).not.toMatch(/\(Bass\)/i)
+    expect(spot.traits).toMatch(/slips up an octave/)
   })
 })

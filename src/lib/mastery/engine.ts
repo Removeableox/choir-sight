@@ -1,5 +1,6 @@
 import { formatPitchName } from '../music/pitch'
 import { VOICE_PARTS } from '../music/parts'
+import { describeStaffPosition, staffZoneFromPosition } from '../music/staffPosition'
 import type { PartId } from '../music/types'
 import type {
   AttemptSample,
@@ -48,12 +49,13 @@ export function pitchKey(part: PartId, midi: number): string {
 }
 
 export function staffZoneFor(part: PartId, midi: number): StaffZone {
-  const p = VOICE_PARTS[part]
-  const span = p.maxMidi - p.minMidi || 1
-  const t = (midi - p.minMidi) / span
-  if (t < 0.18) return 'ledger-below'
-  if (t > 0.82) return 'ledger-above'
-  return 'staff'
+  const clef = VOICE_PARTS[part].clef
+  return staffZoneFromPosition(describeStaffPosition(clef, midi))
+}
+
+/** Plain-language staff position for a part's sounding pitch. */
+export function staffPositionLabel(part: PartId, midi: number): string {
+  return describeStaffPosition(VOICE_PARTS[part].clef, midi).label
 }
 
 function recencyWeight(lastTs: number, now: number): number {
@@ -270,19 +272,34 @@ export function mergeMastery(a: MasteryState, b: MasteryState): MasteryState {
   return out
 }
 
-function zoneLabel(zone: StaffZone): string {
-  if (zone === 'ledger-below') return 'below the staff (ledger)'
-  if (zone === 'ledger-above') return 'above the staff (ledger)'
-  return 'on the staff'
-}
-
-function slipDirection(cell: PitchMasteryCell): string {
-  if (cell.slips === 0) return 'clean'
-  return 'often slips upward'
-}
-
 export function describeWeakSpot(item: WeakSpotItem): string {
   return item.label
+}
+
+/** Build trait clauses (slip / slow / miss) that actually apply. */
+export function weakSpotTraits(opts: {
+  attempts: number
+  hits: number
+  slipRate: number
+  avgLockMs: number | null
+}): string[] {
+  const traits: string[] = []
+  if (opts.slipRate >= 0.25) {
+    traits.push(`slips up an octave ${Math.round(opts.slipRate * 100)}% of the time`)
+  }
+  if (opts.avgLockMs !== null && opts.avgLockMs > 2200) {
+    traits.push(`slow (avg ${(opts.avgLockMs / 1000).toFixed(1)}s)`)
+  }
+  const hitRate = opts.attempts > 0 ? opts.hits / opts.attempts : 1
+  if (opts.attempts >= 2 && hitRate < 0.45 && opts.slipRate < 0.25) {
+    traits.push(`misses often (${Math.round(hitRate * 100)}% clean)`)
+  }
+  return traits
+}
+
+export function formatWeakSpotLabel(headline: string, traits: string[]): string {
+  if (traits.length === 0) return headline
+  return `${headline} — ${traits.join('; ')}`
 }
 
 export function topWeakSpots(state: MasteryState, limit = 8): WeakSpotItem[] {
@@ -295,21 +312,27 @@ export function topWeakSpots(state: MasteryState, limit = 8): WeakSpotItem[] {
     const weight = weakness * (0.6 + 0.4 * Math.min(1, cell.attempts / 8))
     const zone = staffZoneFor(cell.part, cell.midi)
     const name = formatPitchName(cell.midi)
-    const slow = avgLockMs !== null && avgLockMs > 2200 ? ', slow' : ''
-    const slip =
-      slipRate >= 0.25
-        ? `, ${Math.round(slipRate * 100)}% slip ${slipDirection(cell).includes('up') ? 'upward' : 'rate'}`
-        : ''
+    const position = staffPositionLabel(cell.part, cell.midi)
+    const headline = `${name}, ${position}`
+    const traits = weakSpotTraits({
+      attempts: cell.attempts,
+      hits: cell.hits,
+      slipRate,
+      avgLockMs,
+    })
     items.push({
       id: pitchKey(cell.part, cell.midi),
       kind: 'pitch',
       part: cell.part,
       midi: cell.midi,
+      zone,
       mastery: cell.mastery,
       slipRate,
       avgLockMs,
       weight,
-      label: `${name} ${zoneLabel(zone)} (${VOICE_PARTS[cell.part].label})${slow}${slip}`,
+      headline,
+      traits: traits.join('; '),
+      label: formatWeakSpotLabel(headline, traits),
     })
   }
   return items.sort((a, b) => b.weight - a.weight).slice(0, limit)

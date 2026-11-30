@@ -78,6 +78,11 @@ export interface WeakSpotItem {
   mastery: number
   slipRate: number
   avgLockMs: number | null
+  /** Full plain-language line without mastery (traits only). */
   label: string
+  /** Pitch + staff position, e.g. "G2, bottom line". */
+  headline: string
+  /** Slip / slow / miss clauses that apply, joined. */
+  traits: string
   weight: number
 }

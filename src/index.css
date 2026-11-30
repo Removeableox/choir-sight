@@ -1531,12 +1531,97 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.stats-head-copy {
+  flex: 1;
+  min-width: 0;
 }
 
 .stats-head h1 {
   margin: 0;
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 1.6rem;
+}
+
+.stats-drill-btn {
+  margin-left: auto;
+}
+
+.auth-guest-card {
+  width: min(420px, 100%);
+  max-height: none;
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.1rem 1.15rem 1.2rem;
+}
+
+.stats-empty-hero {
+  display: grid;
+  gap: 0.65rem;
+  justify-items: start;
+  padding: 1.25rem 1.15rem;
+  color: var(--ink-soft);
+}
+
+.stats-empty-hero h2 {
+  margin: 0;
+  color: var(--ink);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1.45rem;
+}
+
+.stats-empty-hero p {
+  margin: 0;
+  max-width: 36rem;
+  line-height: 1.45;
+}
+
+.weak-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.weak-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.weak-traits {
+  color: var(--ink-dim);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.weak-mastery {
+  width: 4.75rem;
+  flex-shrink: 0;
+  display: grid;
+  gap: 0.25rem;
+  justify-items: end;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.weak-mastery-track {
+  width: 100%;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: #0d1428;
+  border: 1px solid var(--stroke);
+  overflow: hidden;
+  justify-self: stretch;
+}
+
+.weak-mastery-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff5d6c, #f0b429, #2fdd8a);
 }
 
 .heat-grid {
@@ -1560,18 +1645,16 @@ body {
   margin: 0.5rem 0 0;
   padding-left: 1.15rem;
   display: grid;
-  gap: 0.45rem;
+  gap: 0.55rem;
 }
 
 .weak-ol li {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
   color: var(--ink-soft);
 }
 
 .weak-ol strong {
   color: var(--ink);
+  font-size: 0.95rem;
 }
 
 .trend-grid {
@@ -1627,6 +1710,34 @@ body {
   .stats-head {
     flex-wrap: wrap;
   }
+
+  .stats-head-copy {
+    flex: 1 1 calc(100% - 3rem);
+  }
+
+  .stats-drill-btn {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .weak-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+  }
+
+  .weak-mastery {
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    justify-items: stretch;
+  }
+
+  .weak-mastery span {
+    justify-self: end;
+  }
+
   .heat-grid {
     grid-template-columns: repeat(auto-fill, minmax(2.2rem, 1fr));
   }

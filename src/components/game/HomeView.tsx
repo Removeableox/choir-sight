@@ -167,7 +167,13 @@ export function HomeView({
           <h2>
             <Map size={18} /> Campaign Levels
           </h2>
-          <button type="button" className="linkish" onClick={onToggleUnlockAll}>
+          <button
+            type="button"
+            className="linkish"
+            onClick={onToggleUnlockAll}
+            data-testid="unlock-all"
+            aria-pressed={progress.unlockAll}
+          >
             {progress.unlockAll ? (
               <>
                 <Unlock size={14} /> Unlock All ON
