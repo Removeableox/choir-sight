@@ -26,6 +26,14 @@ export const supabaseConfig = {
   anonKey: envKey || FALLBACK_KEY,
 }
 
+/**
+ * Google OAuth is opt-in. Keep false until the Google provider is enabled in
+ * Supabase Auth (otherwise users hit a raw "Unsupported provider" JSON page).
+ * Set VITE_ENABLE_GOOGLE=true at build time to show the button.
+ */
+const envGoogle = (import.meta.env.VITE_ENABLE_GOOGLE as string | undefined)?.trim().toLowerCase()
+export const enableGoogle = envGoogle === '1' || envGoogle === 'true' || envGoogle === 'yes'
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseConfig.url && supabaseConfig.anonKey)
 }

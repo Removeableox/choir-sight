@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
-import { isSupabaseConfigured } from '../../config'
+import { enableGoogle, isSupabaseConfigured } from '../../config'
 import { getSupabase, authRedirectTo } from '../supabase/client'
 import {
   deleteAllUserData,
@@ -337,6 +337,9 @@ export function AuthProvider({
   }, [])
 
   const signInWithGoogle = useCallback(async () => {
+    if (!enableGoogle) {
+      return 'Google sign-in isn’t enabled for this app yet. Use a magic link or email + password instead.'
+    }
     const sb = getSupabase()
     if (!sb) return 'Accounts are not configured yet — continue as guest.'
     const { error } = await sb.auth.signInWithOAuth({

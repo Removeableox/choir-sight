@@ -40,12 +40,14 @@ Progress stays in this browser’s `localStorage` until you sign in (Settings �
 3. **Authentication → URL configuration**
    - Site URL: `https://removeableox.github.io/choir-sight/`
    - Redirect URLs: add `https://removeableox.github.io/choir-sight/` (and `http://127.0.0.1:43147/` for local)
-4. Enable **Email** (magic link + password). Optional: enable **Google** provider and set the same redirect URL.
+4. Enable **Email** (magic link + password).
    - For smoother friend testing, Auth → Providers → Email → turn **Confirm email** off (otherwise new sign-ups must click the mail link before password sign-in works).
+   - Google is **off by default** in the app (`enableGoogle` / `VITE_ENABLE_GOOGLE`). Only flip it on after enabling the Google provider in Supabase Auth and adding the Pages redirect URL — otherwise users hit a raw “Unsupported provider” error page.
 5. Copy **Project URL** and the **anon / publishable** key (`sb_publishable_…` is fine).
 6. Prefer GitHub repo **Settings → Secrets and variables → Actions → Variables**:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
+   - Optional: `VITE_ENABLE_GOOGLE=true` once Google OAuth is configured
    - The app also ships client-safe defaults in `src/config.ts` when those variables aren’t set.
 7. Re-run the **Deploy to GitHub Pages** workflow (or push to `main`).
 

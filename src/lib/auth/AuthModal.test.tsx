@@ -14,6 +14,7 @@ vi.mock('../../lib/auth/AuthContext', () => ({
 
 vi.mock('../../config', () => ({
   isSupabaseConfigured: () => false,
+  enableGoogle: false,
 }))
 
 describe('AuthModal guest fallback', () => {

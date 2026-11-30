@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { KeyRound, Mail, X } from 'lucide-react'
 import { useAuth } from '../../lib/auth/AuthContext'
-import { isSupabaseConfigured } from '../../config'
+import { enableGoogle, isSupabaseConfigured } from '../../config'
 
 interface AuthModalProps {
   onClose: () => void
@@ -142,19 +142,27 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
               </>
             )}
           </button>
-          <button
-            type="button"
-            className="btn-game"
-            disabled={busy}
-            onClick={() => void auth.signInWithGoogle().then((e) => e && onToast(e, 'error'))}
-            data-testid="auth-google"
-          >
-            Continue with Google
-          </button>
-          <p className="settings-hint">
-            Google OAuth is optional — enable the Google provider in Supabase Auth and add the Pages
-            redirect URL. Guest progress merges on first sign-in (max XP, best stars, longest streak).
-          </p>
+          {enableGoogle ? (
+            <>
+              <button
+                type="button"
+                className="btn-game"
+                disabled={busy}
+                onClick={() => void auth.signInWithGoogle().then((e) => e && onToast(e, 'error'))}
+                data-testid="auth-google"
+              >
+                Continue with Google
+              </button>
+              <p className="settings-hint">
+                Google sign-in uses your Pages redirect URL. Guest progress merges on first sign-in
+                (max XP, best stars, longest streak).
+              </p>
+            </>
+          ) : (
+            <p className="settings-hint">
+              Guest progress merges on first sign-in (max XP, best stars, longest streak).
+            </p>
+          )}
         </div>
       </aside>
     </div>

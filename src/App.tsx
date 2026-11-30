@@ -23,6 +23,7 @@ import { ToastStack, type ToastMessage } from './components/ui/Toast'
 import { useGameController } from './hooks/useGameController'
 import { usePracticeSession } from './hooks/usePracticeSession'
 import { useAuth } from './lib/auth/AuthContext'
+import { consumeAuthRedirectError } from './lib/auth/authRedirectErrors'
 import { recordAttempt, weakSpotDrillMidis } from './lib/mastery/engine'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
 import type { KeyId, ModeId, PartId } from './lib/music/types'
@@ -46,6 +47,15 @@ export default function App() {
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
     setToasts((t) => [...t, { id: `${Date.now()}-${Math.random()}`, text, tone }])
   }, [])
+
+  // OAuth / magic-link errors come back on the Pages URL — never leave users on raw JSON.
+  useEffect(() => {
+    const err = consumeAuthRedirectError()
+    if (err) {
+      pushToast(err.message, 'error')
+      setShowAuth(true)
+    }
+  }, [pushToast])
 
   const practice = usePracticeSession({
     autoAdvance: false,
