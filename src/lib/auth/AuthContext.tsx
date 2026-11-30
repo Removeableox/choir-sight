@@ -169,13 +169,12 @@ export function AuthProvider({
           setSyncStatus('synced')
           setSyncDetail(null)
           return { ok: true, message: 'Signed in — guest progress saved to your account' }
-        } catch (e) {
-          const detail = e instanceof Error ? e.message : SYNC_ERROR_HINT
+        } catch {
           setSyncStatus(navigator.onLine ? 'error' : 'offline')
           setSyncDetail(SYNC_ERROR_HINT)
           return {
             ok: false,
-            message: `Signed in — local progress kept, but cloud save failed (${detail}). ${SYNC_ERROR_HINT}`,
+            message: `Signed in — local progress kept, but cloud save failed. ${SYNC_ERROR_HINT}`,
           }
         }
       })()
