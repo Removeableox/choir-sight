@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CAMPAIGN_LEVELS,
+  getLevel,
+  isLevelUnlocked,
+  nextUnlockAfter,
+} from './campaign'
+import { levelFromXp, rankFromXp, xpProgressInLevel } from './ranks'
+import { applyXp, defaultProgress, recordLevelStars } from './progress'
+import { buildDailyRun, hashSeed, updateDailyStreak, utcDateKey } from './daily'
+import { evaluateAchievements } from './achievements'
+
+describe('campaign progression', () => {
+  it('defines 10 progressive levels', () => {
+    expect(CAMPAIGN_LEVELS).toHaveLength(10)
+    expect(getLevel(4)?.distractor).toBe(true)
+    expect(getLevel(8)?.phraseLength).toBe(6)
+    expect(getLevel(9)?.chromatic).toBe(true)
+  })
+
+  it('unlocks level 1 by default and next after stars', () => {
+    expect(isLevelUnlocked(1, [], false)).toBe(true)
+    expect(isLevelUnlocked(2, [1], false)).toBe(false)
+    expect(isLevelUnlocked(2, [1, 2], false)).toBe(true)
+    expect(isLevelUnlocked(10, [], true)).toBe(true)
+    expect(nextUnlockAfter(3, 1)).toBe(4)
+    expect(nextUnlockAfter(10, 3)).toBeNull()
+  })
+
+  it('records best stars and unlocks the next stage', () => {
+    let p = defaultProgress()
+    p = recordLevelStars(p, 1, 2)
+    expect(p.levelStars['1']).toBe(2)
+    expect(p.unlockedLevels).toContain(2)
+    p = recordLevelStars(p, 1, 1)
+    expect(p.levelStars['1']).toBe(2) // keep best
+  })
+})
+
+describe('XP & ranks', () => {
+  it('levels and ranks from XP', () => {
+    expect(levelFromXp(0)).toBe(1)
+    expect(levelFromXp(100)).toBe(2)
+    expect(rankFromXp(0).title).toBe('Warmup Novice')
+    expect(rankFromXp(2000).title).toMatch(/Pillar|Captain|Anchor|Reader/)
+    const prog = xpProgressInLevel(120)
+    expect(prog.level).toBe(2)
+    expect(prog.ratio).toBeGreaterThan(0)
+    expect(applyXp(defaultProgress(), 100).level).toBe(2)
+  })
+})
+
+describe('daily seed', () => {
+  it('is deterministic for a given UTC date', () => {
+    const a = buildDailyRun('2026-11-30')
+    const b = buildDailyRun('2026-11-30')
+    expect(a.seed).toBe(b.seed)
+    expect(a.cards).toEqual(b.cards)
+    expect(a.cards).toHaveLength(7)
+    expect(hashSeed('x')).toBe(hashSeed('x'))
+    expect(hashSeed('x')).not.toBe(hashSeed('y'))
+  })
+
+  it('tracks daily streaks across consecutive UTC days', () => {
+    expect(updateDailyStreak(null, '2026-11-30', 0)).toBe(1)
+    expect(updateDailyStreak('2026-11-29', '2026-11-30', 3)).toBe(4)
+    expect(updateDailyStreak('2026-11-28', '2026-11-30', 3)).toBe(1)
+    expect(updateDailyStreak('2026-11-30', '2026-11-30', 5)).toBe(5)
+    expect(utcDateKey(new Date('2026-11-30T12:00:00Z'))).toBe('2026-11-30')
+  })
+})
+
+describe('achievements', () => {
+  it('unlocks first lock and lightning ear', () => {
+    let p = defaultProgress()
+    p = { ...p, totalLocks: 1, cleanLocks: 1, fastestLockMs: 900 }
+    const { unlocked } = evaluateAchievements(p, {
+      lastResult: {
+        outcome: 'virtuoso',
+        tier: 'virtuoso',
+        xp: 100,
+        lockMs: 900,
+        octaveSlip: false,
+        assisted: false,
+        comboAfter: 1,
+      },
+    })
+    expect(unlocked).toContain('first-lock')
+    expect(unlocked).toContain('lightning-ear')
+    expect(unlocked).toContain('virtuoso-spark')
+  })
+})

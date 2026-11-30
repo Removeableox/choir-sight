@@ -1,0 +1,146 @@
+import { X } from 'lucide-react'
+import { SELECTABLE_KEYS, KEYS } from '../../lib/music/keys'
+import type { KeyId, ModeId } from '../../lib/music/types'
+
+interface SettingsDrawerProps {
+  distractor: boolean
+  setDistractor: (v: boolean) => void
+  distractorVolume: number
+  setDistractorVolume: (v: number) => void
+  showChordLabel: boolean
+  setShowChordLabel: (v: boolean) => void
+  autoTonic: boolean
+  setAutoTonic: (v: boolean) => void
+  showNoteName: boolean
+  setShowNoteName: (v: boolean) => void
+  chromatic: boolean
+  setChromatic: (v: boolean) => void
+  mode: ModeId
+  setMode?: (v: ModeId) => void
+  keyId?: KeyId
+  setKeyId?: (v: KeyId) => void
+  phraseLength?: 4 | 6
+  setPhraseLength?: (v: 4 | 6) => void
+  freePlay?: boolean
+  allowChromatic: boolean
+  onClose: () => void
+}
+
+export function SettingsDrawer(props: SettingsDrawerProps) {
+  return (
+    <div className="drawer-backdrop" data-testid="settings-drawer">
+      <aside className="drawer panel-game" role="dialog" aria-label="Settings">
+        <div className="modal-head">
+          <h2>Settings</h2>
+          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="drawer-body">
+          {props.freePlay && props.setMode && props.setKeyId && (
+            <>
+              <label className="toggle-row">
+                <span>Mode</span>
+                <select
+                  value={props.mode}
+                  onChange={(e) => props.setMode?.(e.target.value as ModeId)}
+                  className="drawer-select"
+                >
+                  <option value="single">Single note</option>
+                  <option value="phrase">Phrase</option>
+                </select>
+              </label>
+              <label className="toggle-row">
+                <span>Key</span>
+                <select
+                  value={props.keyId}
+                  onChange={(e) => props.setKeyId?.(e.target.value as KeyId)}
+                  className="drawer-select"
+                  aria-label="Key signature"
+                >
+                  {SELECTABLE_KEYS.map((id) => (
+                    <option key={id} value={id}>
+                      {id === 'random' ? 'Random Key' : KEYS[id].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {props.mode === 'phrase' && props.setPhraseLength && (
+                <label className="toggle-row">
+                  <span>Phrase length</span>
+                  <select
+                    value={props.phraseLength ?? 4}
+                    onChange={(e) =>
+                      props.setPhraseLength?.(Number(e.target.value) as 4 | 6)
+                    }
+                    className="drawer-select"
+                  >
+                    <option value={4}>4</option>
+                    <option value={6}>6</option>
+                  </select>
+                </label>
+              )}
+            </>
+          )}
+          <label className="toggle-row">
+            <span>3-Part Choir Distractor</span>
+            <input
+              type="checkbox"
+              checked={props.distractor}
+              onChange={(e) => props.setDistractor(e.target.checked)}
+              data-testid="distractor-toggle"
+            />
+          </label>
+          {props.distractor && (
+            <label className="toggle-row">
+              <span>Distractor volume</span>
+              <input
+                type="range"
+                min={0.05}
+                max={0.6}
+                step={0.01}
+                value={props.distractorVolume}
+                onChange={(e) => props.setDistractorVolume(Number(e.target.value))}
+              />
+            </label>
+          )}
+          <label className="toggle-row">
+            <span>Chord label</span>
+            <input
+              type="checkbox"
+              checked={props.showChordLabel}
+              onChange={(e) => props.setShowChordLabel(e.target.checked)}
+            />
+          </label>
+          <label className="toggle-row">
+            <span>Auto tonic on key change</span>
+            <input
+              type="checkbox"
+              checked={props.autoTonic}
+              onChange={(e) => props.setAutoTonic(e.target.checked)}
+            />
+          </label>
+          <label className="toggle-row">
+            <span>Show note name</span>
+            <input
+              type="checkbox"
+              checked={props.showNoteName}
+              onChange={(e) => props.setShowNoteName(e.target.checked)}
+              data-testid="show-note-name"
+            />
+          </label>
+          {props.allowChromatic && props.mode === 'single' && (
+            <label className="toggle-row">
+              <span>Chromatic</span>
+              <input
+                type="checkbox"
+                checked={props.chromatic}
+                onChange={(e) => props.setChromatic(e.target.checked)}
+              />
+            </label>
+          )}
+        </div>
+      </aside>
+    </div>
+  )
+}

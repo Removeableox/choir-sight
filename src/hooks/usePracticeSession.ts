@@ -64,7 +64,23 @@ declare global {
   }
 }
 
-export function usePracticeSession() {
+export interface CardCompleteInfo {
+  lockMs: number
+  assisted: boolean
+  octaveSlip: boolean
+}
+
+export interface PracticeSessionOptions {
+  /** When false, card completion does not auto-advance (game layer controls pacing). */
+  autoAdvance?: boolean
+  onCardComplete?: (info: CardCompleteInfo) => void
+}
+
+export function usePracticeSession(options: PracticeSessionOptions = {}) {
+  const autoAdvance = options.autoAdvance !== false
+  const onCardCompleteRef = useRef(options.onCardComplete)
+  onCardCompleteRef.current = options.onCardComplete
+
   const [partId, setPartId] = useState<PartId>('bass')
   const [keyId, setKeyId] = useState<KeyId>('C')
   const [resolvedKey, setResolvedKey] = useState<KeyDefinition>(() => resolveKey('C'))
@@ -197,6 +213,25 @@ export function usePracticeSession() {
     return () => window.clearTimeout(id)
   }, [resolvedKey.id, partId, autoTonic, playKey, micEnabled, distractor])
 
+  const applyConfig = useCallback(
+    (cfg: {
+      partId?: PartId
+      keyId?: KeyId
+      mode?: ModeId
+      phraseLength?: 4 | 6
+      chromatic?: boolean
+      distractor?: boolean
+    }) => {
+      if (cfg.partId) setPartId(cfg.partId)
+      if (cfg.keyId) setKeyId(cfg.keyId)
+      if (cfg.mode) setMode(cfg.mode)
+      if (cfg.phraseLength) setPhraseLength(cfg.phraseLength)
+      if (cfg.chromatic !== undefined) setChromatic(cfg.chromatic)
+      if (cfg.distractor !== undefined) setDistractor(cfg.distractor)
+    },
+    [],
+  )
+
   const nextCard = useCallback(() => {
     const key = keyId === 'random' ? resolveKey('random') : resolvedKey
     if (keyId === 'random') setResolvedKey(key)
@@ -218,16 +253,30 @@ export function usePracticeSession() {
     const isSingle = mode === 'single'
 
     if (isSingle || isPhraseEnd) {
+      const lockMs = performance.now() - cardStartRef.current
+      const slipped = slippedThisNoteRef.current
+      const assisted = assistedThisCard
       setStats((s) => ({
         completed: s.completed + 1,
-        streak: s.streak + 1,
+        streak: slipped ? 0 : s.streak + 1,
         avgLockSec: avg,
-        octaveSlips: s.octaveSlips,
-        assisted: s.assisted + (assistedThisCard ? 1 : 0),
+        octaveSlips: s.octaveSlips + (slipped ? 1 : 0),
+        assisted: s.assisted + (assisted ? 1 : 0),
       }))
-      window.setTimeout(() => {
-        nextCard()
-      }, 550)
+      onCardCompleteRef.current?.({
+        lockMs,
+        assisted,
+        octaveSlip: slipped,
+      })
+      if (autoAdvance) {
+        window.setTimeout(() => {
+          nextCard()
+        }, 550)
+      } else {
+        window.setTimeout(() => {
+          advancingRef.current = false
+        }, 400)
+      }
     } else {
       window.setTimeout(() => {
         setPhraseIndex((i) => i + 1)
@@ -241,7 +290,7 @@ export function usePracticeSession() {
         cardStartRef.current = performance.now()
       }, 400)
     }
-  }, [mode, phraseIndex, phrase.length, assistedThisCard, nextCard])
+  }, [mode, phraseIndex, phrase.length, assistedThisCard, nextCard, autoAdvance])
 
   const applyMatchSample = useCallback(
     (midi: number | null) => {
@@ -500,5 +549,6 @@ export function usePracticeSession() {
     replayPhraseHint,
     replayChoir,
     nextCard,
+    applyConfig,
   }
 }

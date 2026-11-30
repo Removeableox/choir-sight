@@ -1,15 +1,6 @@
-# Choir Sight
+# Choir Sight — Hold Your Part
 
-Sight-singing flashcards for choir singers — instantaneous clef-reading in key, with live microphone pitch detection and a 3-part choir distractor so you can practice holding your own SATB part.
-
-## Features
-
-- **SATB parts** with realistic ranges and clefs (Bass default, Treble 8vb for Tenor)
-- **Single note** and **phrase** modes (4 or 6 notes) with musical voice-leading
-- **3-Part Choir Distractor** — hear the other three voices; your part stays muted
-- **YIN pitch detection** (65–1200 Hz), octave-strict matching, and octave-slip coaching
-- **VexFlow** staff engraving with key signatures and active-note highlighting
-- Session stats: completed, streak, average lock-in time, octave slips
+A Krillion-inspired choir sight-singing game: campaign levels, daily 7-card runs, combos, XP ranks, and trophies — powered by VexFlow notation, YIN pitch detection, and a 3-part choir distractor.
 
 ## Quick start
 
@@ -18,19 +9,25 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:43147](http://127.0.0.1:43147). Allow microphone access for pitch detection; headphones are recommended when the choir distractor is on.
+Open [http://127.0.0.1:43147](http://127.0.0.1:43147). Allow the microphone for pitch locks; headphones recommended with the choir distractor.
+
+## Modes
+
+- **Campaign** — 10 progressive levels (Unlock All available)
+- **Daily Run** — deterministic 7-card gauntlet (UTC date seed) + shareable emoji grid
+- **Free Practice** — open sandbox (Settings → key / mode / distractor)
 
 ## Scripts
 
-| Command        | Description                |
-| -------------- | -------------------------- |
-| `npm run dev`  | Dev server on port 43147   |
-| `npm test`     | Vitest unit tests          |
-| `npm run build`| Typecheck + production build |
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Dev server on port 43147 |
+| `npm test` | Vitest unit tests |
+| `npm run build` | Typecheck + production build |
 
-## Keyboard shortcuts
+## Shortcuts (in play)
 
-- `Space` — Play key / tonic cadence
-- `H` — Play hint (marks card assisted)
-- `R` — Replay choir distractor
-- `N` / `→` — Skip / next card
+- `Space` — Play tonic
+- `H` — Hint
+- `R` — Replay choir
+- `N` / `→` — Skip
