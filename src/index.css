@@ -1427,9 +1427,11 @@ body {
 }
 
 .sync-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  font: inherit;
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -1439,12 +1441,38 @@ body {
   border-radius: 999px;
   padding: 0.18rem 0.5rem;
   background: #10182f;
+  cursor: pointer;
 }
 
 .sync-chip.sync-synced { color: var(--emerald); }
 .sync-chip.sync-syncing { color: var(--cyan); }
 .sync-chip.sync-offline { color: var(--amber); }
 .sync-chip.sync-guest { color: var(--ink-dim); }
+.sync-chip.sync-error {
+  color: var(--crimson);
+  border-color: color-mix(in srgb, var(--crimson) 45%, var(--stroke));
+}
+
+.sync-tip {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 30;
+  min-width: 12rem;
+  max-width: 16rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--stroke);
+  background: #141c38;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 
 .spin {
   animation: spin 0.9s linear infinite;

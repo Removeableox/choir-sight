@@ -15,7 +15,7 @@ export function ProfileChip({ onSignIn, onToast }: ProfileChipProps) {
 
   return (
     <div className="profile-wrap">
-      <SyncIndicator status={auth.syncStatus} />
+      <SyncIndicator status={auth.syncStatus} detail={auth.syncDetail} />
       <button
         type="button"
         className="profile-chip"

@@ -1,6 +1,6 @@
 import type { AttemptSample } from '../mastery/types'
 
-export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'guest'
+export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'guest' | 'error'
 
 export interface QueuedAttempt {
   clientId: string

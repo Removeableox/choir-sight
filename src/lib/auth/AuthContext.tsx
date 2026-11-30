@@ -23,17 +23,17 @@ import { defaultProgress, loadProgress, saveProgress } from '../game/progress'
 import type { PlayerProgress } from '../game/types'
 import { emptyMastery, loadMastery, saveMastery } from '../mastery/engine'
 import type { MasteryState } from '../mastery/types'
+import { performFlush, SYNC_ERROR_HINT } from '../sync/flush'
 import {
-  backoffMs,
-  dedupeByClientId,
   enqueueAttempt,
   loadQueue,
-  removeAttempts,
   saveQueue,
   type QueuedAttempt,
   type SyncStatus,
 } from '../sync/queue'
 import type { AttemptSample } from '../mastery/types'
+
+export type MergeOutcome = { ok: boolean; message: string }
 
 declare global {
   interface Window {
@@ -51,12 +51,21 @@ interface AuthContextValue {
   session: Session | null
   displayName: string
   syncStatus: SyncStatus
+  syncDetail: string | null
   mastery: MasteryState
   setMastery: (m: MasteryState | ((prev: MasteryState) => MasteryState)) => void
   applyRemoteProgress: (p: PlayerProgress) => void
   onProgressMerged?: (p: PlayerProgress) => void
-  signInWithPassword: (email: string, password: string) => Promise<string | null>
-  signUpWithPassword: (email: string, password: string, name?: string) => Promise<string | null>
+  /** Auth error string, or null. Merge outcome always set after a successful password/sign-up auth. */
+  signInWithPassword: (
+    email: string,
+    password: string,
+  ) => Promise<{ error: string | null; merge?: MergeOutcome }>
+  signUpWithPassword: (
+    email: string,
+    password: string,
+    name?: string,
+  ) => Promise<{ error: string | null; merge?: MergeOutcome }>
   signInWithMagicLink: (email: string) => Promise<string | null>
   signInWithGoogle: () => Promise<string | null>
   signOut: () => Promise<void>
@@ -88,8 +97,9 @@ export function AuthProvider({
     typeof window !== 'undefined' ? loadQueue() : [],
   )
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
-    configured ? (navigator.onLine ? 'synced' : 'offline') : 'guest',
+    configured ? (navigator.onLine ? 'guest' : 'offline') : 'guest',
   )
+  const [syncDetail, setSyncDetail] = useState<string | null>(null)
   const bridgeRef = useRef<{
     getProgress: () => PlayerProgress
     replaceProgress: (p: PlayerProgress) => void
@@ -97,6 +107,7 @@ export function AuthProvider({
   const onMergedRef = useRef(onMergedProgress)
   onMergedRef.current = onMergedProgress
   const flushing = useRef(false)
+  const mergeInflight = useRef<Promise<MergeOutcome> | null>(null)
 
   const setMastery = useCallback((m: MasteryState | ((prev: MasteryState) => MasteryState)) => {
     setMasteryState((prev) => {
@@ -119,40 +130,60 @@ export function AuthProvider({
   }, [])
 
   const mergeOnSignIn = useCallback(
-    async (uid: string) => {
-      const guestProgress = bridgeRef.current?.getProgress() ?? loadProgress()
-      const guestMastery = loadMastery()
-      let cloud = null
+    async (uid: string): Promise<MergeOutcome> => {
+      if (mergeInflight.current) return mergeInflight.current
+      const run = (async (): Promise<MergeOutcome> => {
+        setSyncStatus('syncing')
+        setSyncDetail(null)
+        const guestProgress = bridgeRef.current?.getProgress() ?? loadProgress()
+        const guestMastery = loadMastery()
+        let cloud = null
+        try {
+          cloud = await fetchCloudProgress(uid)
+        } catch {
+          cloud = null
+        }
+        const account = cloud ?? {
+          progress: defaultProgress(guestProgress.preferredPart),
+          mastery: emptyMastery(),
+        }
+        const merged = mergeGuestIntoAccount(
+          { progress: guestProgress, mastery: guestMastery },
+          account,
+        )
+        saveProgress(merged.progress)
+        saveMastery(merged.mastery)
+        setMastery(merged.mastery)
+        bridgeRef.current?.replaceProgress(merged.progress)
+        onMergedRef.current?.(merged.progress)
+        try {
+          await upsertCloudProgress(uid, merged.progress, merged.mastery)
+          await upsertProfile(uid, {
+            display_name:
+              (session?.user.user_metadata?.full_name as string | undefined) ||
+              undefined,
+            voice_part: merged.progress.preferredPart,
+            range_low: merged.progress.userRangeMinMidi,
+            range_high: merged.progress.userRangeMaxMidi,
+          })
+          setSyncStatus('synced')
+          setSyncDetail(null)
+          return { ok: true, message: 'Signed in — guest progress saved to your account' }
+        } catch (e) {
+          const detail = e instanceof Error ? e.message : SYNC_ERROR_HINT
+          setSyncStatus(navigator.onLine ? 'error' : 'offline')
+          setSyncDetail(SYNC_ERROR_HINT)
+          return {
+            ok: false,
+            message: `Signed in — local progress kept, but cloud save failed (${detail}). ${SYNC_ERROR_HINT}`,
+          }
+        }
+      })()
+      mergeInflight.current = run
       try {
-        cloud = await fetchCloudProgress(uid)
-      } catch {
-        cloud = null
-      }
-      const account = cloud ?? {
-        progress: defaultProgress(guestProgress.preferredPart),
-        mastery: emptyMastery(),
-      }
-      const merged = mergeGuestIntoAccount(
-        { progress: guestProgress, mastery: guestMastery },
-        account,
-      )
-      saveProgress(merged.progress)
-      saveMastery(merged.mastery)
-      setMastery(merged.mastery)
-      bridgeRef.current?.replaceProgress(merged.progress)
-      onMergedRef.current?.(merged.progress)
-      try {
-        await upsertCloudProgress(uid, merged.progress, merged.mastery)
-        await upsertProfile(uid, {
-          display_name:
-            merged.progress.preferredPart &&
-            (session?.user.user_metadata?.full_name as string | undefined),
-          voice_part: merged.progress.preferredPart,
-          range_low: merged.progress.userRangeMinMidi,
-          range_high: merged.progress.userRangeMaxMidi,
-        })
-      } catch {
-        /* offline ok */
+        return await run
+      } finally {
+        mergeInflight.current = null
       }
     },
     [setMastery, session?.user.user_metadata?.full_name],
@@ -161,6 +192,7 @@ export function AuthProvider({
   useEffect(() => {
     if (!configured) {
       setSyncStatus('guest')
+      setSyncDetail(null)
       return
     }
     const sb = getSupabase()
@@ -174,38 +206,48 @@ export function AuthProvider({
       setSession(next)
       setUser(next?.user ?? null)
       if (next?.user) void mergeOnSignIn(next.user.id)
+      else {
+        setSyncStatus('guest')
+        setSyncDetail(null)
+      }
     })
     return () => sub.subscription.unsubscribe()
   }, [configured, mergeOnSignIn])
 
   const flushSync = useCallback(async () => {
     if (!configured || !user) {
-      setSyncStatus(configured ? (navigator.onLine ? 'synced' : 'offline') : 'guest')
+      setSyncStatus('guest')
+      setSyncDetail(null)
       return
     }
     if (!navigator.onLine) {
       setSyncStatus('offline')
+      setSyncDetail(null)
       return
     }
     if (flushing.current) return
     flushing.current = true
     setSyncStatus('syncing')
+    setSyncDetail(null)
     try {
       const progress = bridgeRef.current?.getProgress() ?? loadProgress()
-      await upsertCloudProgress(user.id, progress, mastery)
-      const q = dedupeByClientId(loadQueue())
-      if (q.length) {
-        const ready = q.filter((item) => Date.now() >= item.createdAt + backoffMs(item.tries))
-        if (ready.length) {
-          const ids = await upsertAttempts(user.id, ready)
-          const next = removeAttempts(q, ids)
-          saveQueue(next)
-          setQueue(next)
-        }
-      }
-      setSyncStatus('synced')
-    } catch {
-      setSyncStatus(navigator.onLine ? 'synced' : 'offline')
+      const result = await performFlush({
+        online: true,
+        loadQueue,
+        saveQueue: (q) => {
+          saveQueue(q)
+          setQueue(q)
+        },
+        upsertProgress: () => upsertCloudProgress(user.id, progress, mastery),
+        upsertAttempts: (ready) => upsertAttempts(user.id, ready),
+      })
+      setQueue(result.queue)
+      setSyncStatus(result.status)
+      setSyncDetail(result.status === 'error' ? SYNC_ERROR_HINT : null)
+    } catch (e) {
+      setSyncStatus(navigator.onLine ? 'error' : 'offline')
+      setSyncDetail(SYNC_ERROR_HINT)
+      void e
     } finally {
       flushing.current = false
     }
@@ -240,26 +282,50 @@ export function AuthProvider({
     [user, flushSync],
   )
 
-  const signInWithPassword = useCallback(async (email: string, password: string) => {
-    const sb = getSupabase()
-    if (!sb) return 'Accounts are not configured yet — continue as guest.'
-    const { error } = await sb.auth.signInWithPassword({ email, password })
-    return error?.message ?? null
-  }, [])
+  const signInWithPassword = useCallback(
+    async (email: string, password: string) => {
+      const sb = getSupabase()
+      if (!sb) return { error: 'Accounts are not configured yet — continue as guest.' }
+      const { data, error } = await sb.auth.signInWithPassword({ email, password })
+      if (error) return { error: error.message }
+      const uid = data.user?.id
+      if (!uid) return { error: 'Sign-in succeeded but no user was returned.' }
+      const merge = await mergeOnSignIn(uid)
+      return { error: null, merge }
+    },
+    [mergeOnSignIn],
+  )
 
-  const signUpWithPassword = useCallback(async (email: string, password: string, name?: string) => {
-    const sb = getSupabase()
-    if (!sb) return 'Accounts are not configured yet — continue as guest.'
-    const { error } = await sb.auth.signUp({
-      email,
-      password,
-      options: {
-        emailRedirectTo: authRedirectTo(),
-        data: { full_name: name },
-      },
-    })
-    return error?.message ?? null
-  }, [])
+  const signUpWithPassword = useCallback(
+    async (email: string, password: string, name?: string) => {
+      const sb = getSupabase()
+      if (!sb) return { error: 'Accounts are not configured yet — continue as guest.' }
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: authRedirectTo(),
+          data: { full_name: name },
+        },
+      })
+      if (error) return { error: error.message }
+      const uid = data.user?.id
+      // Email confirmation may leave session empty — local guest data stays until they confirm.
+      if (!data.session || !uid) {
+        return {
+          error: null,
+          merge: {
+            ok: false,
+            message:
+              'Check your email to confirm your account. Guest progress stays on this device until you sign in.',
+          },
+        }
+      }
+      const merge = await mergeOnSignIn(uid)
+      return { error: null, merge }
+    },
+    [mergeOnSignIn],
+  )
 
   const signInWithMagicLink = useCallback(async (email: string) => {
     const sb = getSupabase()
@@ -286,8 +352,9 @@ export function AuthProvider({
     await sb?.auth.signOut()
     setUser(null)
     setSession(null)
-    setSyncStatus(configured ? 'synced' : 'guest')
-  }, [configured])
+    setSyncStatus('guest')
+    setSyncDetail(null)
+  }, [])
 
   const deleteAccount = useCallback(async () => {
     if (!user) return 'Not signed in'
@@ -351,6 +418,7 @@ export function AuthProvider({
       session,
       displayName,
       syncStatus: resolvedSync,
+      syncDetail: demoSync ? null : syncDetail,
       mastery,
       setMastery,
       applyRemoteProgress,
@@ -371,6 +439,8 @@ export function AuthProvider({
       session,
       displayName,
       resolvedSync,
+      demoSync,
+      syncDetail,
       mastery,
       setMastery,
       applyRemoteProgress,

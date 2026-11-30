@@ -20,6 +20,7 @@ interface GameHUDProps {
   partId: PartId
   choirMuted: boolean
   syncStatus?: SyncStatus
+  syncDetail?: string | null
   onHome: () => void
   onMap: () => void
   onTrophies: () => void
@@ -52,6 +53,7 @@ export function GameHUD({
   partId,
   choirMuted,
   syncStatus = 'guest',
+  syncDetail = null,
   onHome,
   onMap,
   onTrophies,
@@ -95,7 +97,7 @@ export function GameHUD({
           </span>
         )}
         <div className="hud-right">
-          <SyncIndicator status={syncStatus} />
+          <SyncIndicator status={syncStatus} detail={syncDetail} />
           <div className="stat-chip score" data-testid="score-chip">
             <span>SCORE</span>
             <strong>{run.score}</strong>

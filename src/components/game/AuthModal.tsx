@@ -42,20 +42,34 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
 
   const submit = async () => {
     setBusy(true)
-    let err: string | null = null
-    if (tab === 'magic') err = await auth.signInWithMagicLink(email.trim())
-    else if (tab === 'password') err = await auth.signInWithPassword(email.trim(), password)
-    else err = await auth.signUpWithPassword(email.trim(), password, name.trim() || undefined)
-    setBusy(false)
-    if (err) {
-      onToast(err, 'error')
+    if (tab === 'magic') {
+      const err = await auth.signInWithMagicLink(email.trim())
+      setBusy(false)
+      if (err) {
+        onToast(err, 'error')
+        return
+      }
+      onToast('Check your email for the magic link.', 'success')
       return
     }
-    onToast(
-      tab === 'magic' ? 'Check your email for the magic link.' : 'Signed in — merging guest progress…',
-      'success',
-    )
-    if (tab !== 'magic') onClose()
+
+    const result =
+      tab === 'password'
+        ? await auth.signInWithPassword(email.trim(), password)
+        : await auth.signUpWithPassword(email.trim(), password, name.trim() || undefined)
+    setBusy(false)
+    if (result.error) {
+      onToast(result.error, 'error')
+      return
+    }
+    const merge = result.merge
+    if (merge) {
+      // Resolves to success or failure — never leaves a hanging "merging…" toast.
+      onToast(merge.message, merge.ok ? 'success' : 'error')
+    } else {
+      onToast('Signed in', 'success')
+    }
+    onClose()
   }
 
   return (

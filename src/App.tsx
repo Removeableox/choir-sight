@@ -285,6 +285,7 @@ export default function App() {
             partId={practice.partId}
             choirMuted={practice.choirMuted}
             syncStatus={auth.syncStatus}
+            syncDetail={auth.syncDetail}
             onHome={game.goHome}
             onMap={game.goHome}
             onTrophies={() => setShowTrophies(true)}
