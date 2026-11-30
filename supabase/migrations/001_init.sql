@@ -70,6 +70,11 @@ alter table public.profiles enable row level security;
 alter table public.progress enable row level security;
 alter table public.attempts enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.progress to authenticated;
+grant select, insert, update, delete on table public.attempts to authenticated;
+
 drop policy if exists profiles_select_own on public.profiles;
 create policy profiles_select_own on public.profiles
   for select using (auth.uid() = id);

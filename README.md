@@ -36,17 +36,18 @@ Progress stays in this browser’s `localStorage` until you sign in (Settings �
 
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor**, paste the contents of [`supabase/setup.sql`](supabase/setup.sql), and run it.
+   - If an older paste left tables without privileges (clients get `42501 permission denied`), also run [`supabase/grants.sql`](supabase/grants.sql). This only grants table access to `authenticated`; RLS still limits each user to their own rows.
 3. **Authentication → URL configuration**
    - Site URL: `https://removeableox.github.io/choir-sight/`
    - Redirect URLs: add `https://removeableox.github.io/choir-sight/` (and `http://127.0.0.1:43147/` for local)
 4. Enable **Email** (magic link + password). Optional: enable **Google** provider and set the same redirect URL.
-5. Copy **Project URL** and the **anon / publishable** key.
-6. In the GitHub repo **Settings → Secrets and variables → Actions → Variables**, add:
+   - For smoother friend testing, Auth → Providers → Email → turn **Confirm email** off (otherwise new sign-ups must click the mail link before password sign-in works).
+5. Copy **Project URL** and the **anon / publishable** key (`sb_publishable_…` is fine).
+6. Prefer GitHub repo **Settings → Secrets and variables → Actions → Variables**:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
+   - The app also ships client-safe defaults in `src/config.ts` when those variables aren’t set.
 7. Re-run the **Deploy to GitHub Pages** workflow (or push to `main`).
-
-Without those variables the hosted app (and `choir-sight.html`) stays in **guest mode** — fully playable, local-only.
 
 Local env file (optional, never commit secrets):
 

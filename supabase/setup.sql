@@ -70,6 +70,14 @@ alter table public.profiles enable row level security;
 alter table public.progress enable row level security;
 alter table public.attempts enable row level security;
 
+-- Table privileges for PostgREST roles (RLS still restricts rows to auth.uid()).
+-- Without these, authenticated clients get 42501 permission denied.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.progress to authenticated;
+grant select, insert, update, delete on table public.attempts to authenticated;
+-- anon: no table grants (guest mode is local-only).
+
 drop policy if exists profiles_select_own on public.profiles;
 create policy profiles_select_own on public.profiles
   for select using (auth.uid() = id);
