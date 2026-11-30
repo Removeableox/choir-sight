@@ -86,7 +86,7 @@ describe('stars', () => {
         make({ outcome: 'slip', octaveSlip: true }),
         make({ outcome: 'assisted', assisted: true }),
       ]),
-    ).toBe('🟩🟧🟦')
+    ).toBe('🟢🟧🟦')
   })
 
   it('summarizes a finished run', () => {

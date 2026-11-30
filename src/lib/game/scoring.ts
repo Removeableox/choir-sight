@@ -1,5 +1,6 @@
 import type { CardOutcome, CardResult, RatingTier, RunSummary, RunState } from './types'
 import { rankFromXp } from './ranks'
+import { legendItemForOutcome } from './resultPips'
 
 export const TIER_XP: Record<RatingTier, number> = {
   virtuoso: 100,
@@ -194,16 +195,7 @@ export function createRun(opts: {
   }
 }
 
-/** Daily shareable emoji grid — one glyph per card. */
+/** Daily shareable emoji grid — one glyph per card (matches pip legend colours). */
 export function emojiResultGrid(results: CardResult[]): string {
-  return results
-    .map((r) => {
-      if (r.outcome === 'virtuoso') return '🟩'
-      if (r.outcome === 'lockedIn') return '🟢'
-      if (r.outcome === 'steady') return '🔵'
-      if (r.outcome === 'assisted') return '🟦'
-      if (r.outcome === 'slip') return '🟧'
-      return '⬛'
-    })
-    .join('')
+  return results.map((r) => legendItemForOutcome(r.outcome).emoji).join('')
 }

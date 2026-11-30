@@ -1,6 +1,12 @@
 import { Copy, Map, Play, Share2, SkipForward, Star } from 'lucide-react'
 import { useState } from 'react'
-import { emojiResultGrid, xpProgressInLevel, type RunSummary } from '../../lib/game'
+import {
+  emojiResultGrid,
+  pipClassForOutcome,
+  RESULT_PIP_LEGEND,
+  xpProgressInLevel,
+  type RunSummary,
+} from '../../lib/game'
 import { shareDailyResult } from '../../lib/share/shareApp'
 
 interface ResultsViewProps {
@@ -9,14 +15,6 @@ interface ResultsViewProps {
   onNextLevel: (() => void) | null
   onReplay: () => void
   onMap: () => void
-}
-
-function pipClass(outcome: string): string {
-  if (outcome === 'virtuoso' || outcome === 'lockedIn') return 'hit'
-  if (outcome === 'assisted') return 'assisted'
-  if (outcome === 'slip') return 'slip'
-  if (outcome === 'steady') return 'steady'
-  return 'skip'
 }
 
 export function ResultsView({
@@ -99,27 +97,40 @@ export function ResultsView({
           </div>
         </div>
 
-        <div className="pip-row big" data-testid="results-pips">
-          {summary.results.map((r, i) => (
-            <span key={i} className={`pip ${pipClass(r.outcome)}`} title={r.outcome} />
-          ))}
-        </div>
-        <div className="pip-legend" data-testid="pip-legend">
-          <span>
-            <i className="pip hit" /> Clean
-          </span>
-          <span>
-            <i className="pip assisted" /> Assisted
-          </span>
-          <span>
-            <i className="pip slip" /> Octave slip
-          </span>
+        <div className="results-notes" data-testid="results-notes">
+          <p className="results-notes-label">Each note</p>
+          <div className="pip-row big" data-testid="results-pips">
+            {summary.results.map((r, i) => (
+              <span
+                key={i}
+                className={`pip ${pipClassForOutcome(r.outcome)}`}
+                title={RESULT_PIP_LEGEND.find((row) => row.outcomes.includes(r.outcome))?.label ?? r.outcome}
+              />
+            ))}
+          </div>
+          <div className="pip-legend" data-testid="pip-legend">
+            {RESULT_PIP_LEGEND.map((row) => (
+              <span key={row.className} data-legend={row.className}>
+                <i className={`pip ${row.className}`} aria-hidden /> {row.label}
+              </span>
+            ))}
+          </div>
         </div>
 
         {summary.mode === 'daily' && (
-          <p className="emoji-grid" data-testid="emoji-grid">
-            {emojiResultGrid(summary.results)}
-          </p>
+          <div className="share-grid-block" data-testid="share-grid">
+            <p className="results-notes-label">Share grid</p>
+            <p className="emoji-grid" data-testid="emoji-grid">
+              {emojiResultGrid(summary.results)}
+            </p>
+            <div className="pip-legend share-grid-legend" data-testid="share-grid-legend">
+              {RESULT_PIP_LEGEND.map((row) => (
+                <span key={row.className}>
+                  <span aria-hidden>{row.emoji}</span> {row.label}
+                </span>
+              ))}
+            </div>
+          </div>
         )}
 
         <div className="results-actions">

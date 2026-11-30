@@ -8,7 +8,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import type { CardResult, PlayerProgress, RunState } from '../../lib/game'
-import { rankFromXp, xpProgressInLevel } from '../../lib/game'
+import { pipClassForOutcome, rankFromXp, xpProgressInLevel } from '../../lib/game'
 import type { PartId } from '../../lib/music/types'
 import { VOICE_PARTS } from '../../lib/music/parts'
 import type { SyncStatus } from '../../lib/sync/queue'
@@ -32,11 +32,7 @@ interface GameHUDProps {
 
 function pipClass(r: CardResult | undefined): string {
   if (!r) return 'pip empty'
-  if (r.outcome === 'virtuoso' || r.outcome === 'lockedIn') return 'pip hit'
-  if (r.outcome === 'assisted') return 'pip assisted'
-  if (r.outcome === 'slip') return 'pip slip'
-  if (r.outcome === 'steady') return 'pip steady'
-  return 'pip skip'
+  return `pip ${pipClassForOutcome(r.outcome)}`
 }
 
 function tierLabel(tier: string): string {

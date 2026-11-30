@@ -37,6 +37,7 @@ declare global {
       goHome: () => void
       startLevel: (id: number) => unknown
       forceResults: () => void
+      forceLegendResults: () => void
       simulateCampaignRun: (levelId?: number) => void
       simulateDailyRun: () => void
       completeOnboarding: (part?: PartId) => void
@@ -361,6 +362,35 @@ export function useGameController() {
     finishRun(demoRun, getLevel(1) ?? null, { ingestLocks: true })
   }, [finishRun])
 
+  /** Results screen with every pip outcome (for legend screenshots). */
+  const forceLegendResults = useCallback(() => {
+    const today = utcDateKey()
+    const built = buildDailyRun(today)
+    setDailyCards(built.cards)
+    setDailySeed(built.seed)
+    let demoRun = createRun({
+      mode: 'daily',
+      levelId: null,
+      seed: built.seed,
+      cardCount: 7,
+    })
+    const cards: Array<{ lockMs: number | null; assisted: boolean; octaveSlip: boolean; skipped?: boolean }> = [
+      { lockMs: 800, assisted: false, octaveSlip: false }, // Clean (virtuoso)
+      { lockMs: 2200, assisted: false, octaveSlip: false }, // Clean (lockedIn)
+      { lockMs: 4200, assisted: false, octaveSlip: false }, // Steady
+      { lockMs: 1200, assisted: true, octaveSlip: false }, // Assisted
+      { lockMs: 1400, assisted: false, octaveSlip: true }, // Octave slip
+      { lockMs: null, assisted: false, octaveSlip: false, skipped: true }, // Skipped
+      { lockMs: 4000, assisted: false, octaveSlip: false }, // Steady
+    ]
+    for (const card of cards) {
+      demoRun = scoreCard(demoRun, card).run
+    }
+    setActiveLevel(null)
+    setRun(demoRun)
+    finishRun(demoRun, null, { ingestLocks: true })
+  }, [finishRun])
+
   /** End-to-end campaign simulation without the mic — scores every card then finishes. */
   const simulateCampaignRun = useCallback(
     (levelId = 1) => {
@@ -414,6 +444,7 @@ export function useGameController() {
       goHome,
       startLevel: (id: number) => startCampaign(id),
       forceResults: demoForceResults,
+      forceLegendResults,
       simulateCampaignRun,
       simulateDailyRun,
       completeOnboarding: (part: PartId = 'soprano') => {
@@ -433,6 +464,7 @@ export function useGameController() {
     goHome,
     startCampaign,
     demoForceResults,
+    forceLegendResults,
     simulateCampaignRun,
     simulateDailyRun,
     completeOnboarding,
