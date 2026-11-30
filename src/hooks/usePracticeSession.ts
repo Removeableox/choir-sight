@@ -1,0 +1,389 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  playChoirChord,
+  playChoirPhrase,
+  playPhraseHint,
+  playPitchHint,
+  playSuccessChime,
+  playTonicCadence,
+  tonicMidiForPart,
+} from '../lib/audio/synth'
+import { generatePhrase, generateSingleNote } from '../lib/music/generator'
+import { harmonizeNote, harmonizePhrase } from '../lib/music/harmony'
+import { prefersFlats, resolveKey } from '../lib/music/keys'
+import {
+  LOCK_CENTS_TOLERANCE,
+  LOCK_HOLD_MS,
+  holdProgress as calcHoldProgress,
+  matchPitch,
+} from '../lib/music/matching'
+import { getPart } from '../lib/music/parts'
+import type {
+  HarmonizedChord,
+  KeyDefinition,
+  KeyId,
+  ModeId,
+  PartId,
+  PhraseNote,
+  Pitch,
+} from '../lib/music/types'
+import { createMicDetector, type MicPermissionState } from '../lib/pitch/micDetector'
+
+export interface SessionStats {
+  completed: number
+  streak: number
+  avgLockSec: number
+  octaveSlips: number
+  assisted: number
+}
+
+export interface PracticeState {
+  partId: PartId
+  keyId: KeyId
+  resolvedKey: KeyDefinition
+  mode: ModeId
+  chromatic: boolean
+  phraseLength: 4 | 6
+  distractor: boolean
+  distractorVolume: number
+  showChordLabel: boolean
+  currentPitch: Pitch
+  phrase: PhraseNote[]
+  phraseIndex: number
+  chords: HarmonizedChord[]
+  currentChord: HarmonizedChord | null
+  stats: SessionStats
+  micPermission: MicPermissionState
+  micError: string | null
+  micEnabled: boolean
+  detectedName: string | null
+  centsOff: number | null
+  holdProgress: number
+  octaveSlip: boolean
+  coaching: string | null
+  locked: boolean
+  assistedThisCard: boolean
+}
+
+const initialStats: SessionStats = {
+  completed: 0,
+  streak: 0,
+  avgLockSec: 0,
+  octaveSlips: 0,
+  assisted: 0,
+}
+
+export function usePracticeSession() {
+  const [partId, setPartId] = useState<PartId>('bass')
+  const [keyId, setKeyId] = useState<KeyId>('C')
+  const [resolvedKey, setResolvedKey] = useState<KeyDefinition>(() => resolveKey('C'))
+  const [mode, setMode] = useState<ModeId>('single')
+  const [chromatic, setChromatic] = useState(false)
+  const [phraseLength, setPhraseLength] = useState<4 | 6>(4)
+  const [distractor, setDistractor] = useState(false)
+  const [distractorVolume, setDistractorVolume] = useState(0.28)
+  const [showChordLabel, setShowChordLabel] = useState(true)
+
+  const [currentPitch, setCurrentPitch] = useState<Pitch>(() =>
+    generateSingleNote('bass', resolveKey('C')),
+  )
+  const [phrase, setPhrase] = useState<PhraseNote[]>([])
+  const [phraseIndex, setPhraseIndex] = useState(0)
+  const [chords, setChords] = useState<HarmonizedChord[]>([])
+  const [stats, setStats] = useState<SessionStats>(initialStats)
+
+  const [micEnabled, setMicEnabled] = useState(false)
+  const [micPermission, setMicPermission] = useState<MicPermissionState>('idle')
+  const [micError, setMicError] = useState<string | null>(null)
+  const [detectedName, setDetectedName] = useState<string | null>(null)
+  const [centsOff, setCentsOff] = useState<number | null>(null)
+  const [holdMs, setHoldMs] = useState(0)
+  const [octaveSlip, setOctaveSlip] = useState(false)
+  const [coaching, setCoaching] = useState<string | null>(null)
+  const [locked, setLocked] = useState(false)
+  const [assistedThisCard, setAssistedThisCard] = useState(false)
+
+  const detectorRef = useRef<ReturnType<typeof createMicDetector> | null>(null)
+  const holdStartRef = useRef<number | null>(null)
+  const cardStartRef = useRef<number>(performance.now())
+  const lockTimesRef = useRef<number[]>([])
+  const advancingRef = useRef(false)
+  const slippedThisNoteRef = useRef(false)
+  const targetRef = useRef<Pitch>(currentPitch)
+  const keyRef = useRef(resolvedKey)
+  const statsCompletedRef = useRef(0)
+
+  const activeTarget = useMemo(() => {
+    if (mode === 'phrase' && phrase.length > 0) {
+      return phrase[Math.min(phraseIndex, phrase.length - 1)]!.pitch
+    }
+    return currentPitch
+  }, [mode, phrase, phraseIndex, currentPitch])
+
+  const currentChord = useMemo(() => {
+    if (!distractor || chords.length === 0) return null
+    if (mode === 'phrase') return chords[Math.min(phraseIndex, chords.length - 1)] ?? null
+    return chords[0] ?? null
+  }, [distractor, chords, mode, phraseIndex])
+
+  useEffect(() => {
+    targetRef.current = activeTarget
+    keyRef.current = resolvedKey
+  }, [activeTarget, resolvedKey])
+
+  const buildCard = useCallback(
+    (nextPart: PartId, nextKey: KeyDefinition, nextMode: ModeId, nextLen: 4 | 6, avoid?: number | null) => {
+      if (nextMode === 'phrase') {
+        const p = generatePhrase(nextPart, nextKey, { length: nextLen })
+        setPhrase(p)
+        setPhraseIndex(0)
+        setCurrentPitch(p[0]!.pitch)
+        const hs = harmonizePhrase(
+          p.map((n) => n.pitch),
+          nextPart,
+          nextKey,
+        )
+        setChords(hs)
+      } else {
+        const note = generateSingleNote(nextPart, nextKey, {
+          chromatic,
+          avoidMidi: avoid ?? null,
+        })
+        setPhrase([])
+        setPhraseIndex(0)
+        setCurrentPitch(note)
+        setChords([harmonizeNote(note, nextPart, nextKey)])
+      }
+      setAssistedThisCard(false)
+      setLocked(false)
+      setHoldMs(0)
+      setOctaveSlip(false)
+      setCoaching(null)
+      setCentsOff(null)
+      setDetectedName(null)
+      holdStartRef.current = null
+      slippedThisNoteRef.current = false
+      advancingRef.current = false
+      cardStartRef.current = performance.now()
+    },
+    [chromatic],
+  )
+
+  // Initial / dependency-driven regeneration
+  useEffect(() => {
+    const key = keyId === 'random' ? resolveKey('random') : resolveKey(keyId)
+    setResolvedKey(key)
+    buildCard(partId, key, mode, phraseLength)
+  }, [partId, keyId, mode, phraseLength, chromatic, buildCard])
+
+  const nextCard = useCallback(() => {
+    const key = keyId === 'random' ? resolveKey('random') : resolvedKey
+    if (keyId === 'random') setResolvedKey(key)
+    buildCard(partId, key, mode, phraseLength, mode === 'single' ? currentPitch.midi : null)
+  }, [keyId, resolvedKey, partId, mode, phraseLength, currentPitch.midi, buildCard])
+
+  const completeNote = useCallback(async () => {
+    if (advancingRef.current) return
+    advancingRef.current = true
+    setLocked(true)
+    void playSuccessChime()
+
+    const elapsed = (performance.now() - cardStartRef.current) / 1000
+    lockTimesRef.current.push(elapsed)
+    const avg =
+      lockTimesRef.current.reduce((a, b) => a + b, 0) / lockTimesRef.current.length
+
+    const isPhraseEnd = mode === 'phrase' && phraseIndex >= phrase.length - 1
+    const isSingle = mode === 'single'
+
+    if (isSingle || isPhraseEnd) {
+      statsCompletedRef.current += 1
+      setStats((s) => ({
+        completed: s.completed + 1,
+        streak: s.streak + 1,
+        avgLockSec: avg,
+        octaveSlips: s.octaveSlips,
+        assisted: s.assisted + (assistedThisCard ? 1 : 0),
+      }))
+      window.setTimeout(() => {
+        nextCard()
+      }, 550)
+    } else {
+      // Advance within phrase
+      window.setTimeout(() => {
+        setPhraseIndex((i) => i + 1)
+        setLocked(false)
+        setHoldMs(0)
+        setOctaveSlip(false)
+        setCoaching(null)
+        holdStartRef.current = null
+        slippedThisNoteRef.current = false
+        advancingRef.current = false
+        cardStartRef.current = performance.now()
+      }, 400)
+    }
+  }, [mode, phraseIndex, phrase.length, assistedThisCard, nextCard])
+
+  // Mic sampling loop consumer
+  useEffect(() => {
+    if (!micEnabled) return
+
+    const detector = createMicDetector((sample) => {
+      const target = targetRef.current
+      const key = keyRef.current
+      const result = matchPitch(sample.midi, target, {
+        centsTolerance: LOCK_CENTS_TOLERANCE,
+        preferFlats: prefersFlats(key),
+      })
+
+      setDetectedName(result.detectedName)
+      setCentsOff(sample.midi === null ? null : result.centsOff)
+      setOctaveSlip(result.octaveSlip)
+      setCoaching(result.coaching)
+
+      if (result.octaveSlip && !slippedThisNoteRef.current) {
+        slippedThisNoteRef.current = true
+        setStats((s) => ({ ...s, octaveSlips: s.octaveSlips + 1, streak: 0 }))
+      }
+
+      if (result.matched && !advancingRef.current) {
+        const now = performance.now()
+        if (holdStartRef.current === null) holdStartRef.current = now
+        const held = now - holdStartRef.current
+        setHoldMs(held)
+        if (held >= LOCK_HOLD_MS) {
+          void completeNote()
+        }
+      } else if (!result.matched) {
+        holdStartRef.current = null
+        setHoldMs(0)
+      }
+    })
+
+    detectorRef.current = detector
+    detector
+      .start()
+      .then(() => {
+        setMicPermission(detector.getPermission())
+        setMicError(null)
+      })
+      .catch(() => {
+        setMicPermission(detector.getPermission())
+        setMicError(detector.getError())
+        setMicEnabled(false)
+      })
+
+    return () => {
+      detector.stop()
+      detectorRef.current = null
+    }
+  }, [micEnabled, completeNote])
+
+  const enableMic = useCallback(async () => {
+    setMicEnabled(true)
+  }, [])
+
+  const playKey = useCallback(async () => {
+    const part = getPart(partId)
+    const tonic = tonicMidiForPart(resolvedKey.tonicPc, part.minMidi, part.maxMidi)
+    await playTonicCadence(tonic)
+  }, [partId, resolvedKey])
+
+  const playHint = useCallback(async () => {
+    setAssistedThisCard(true)
+    if (mode === 'phrase' && phrase.length > 0) {
+      await playPhraseHint(phrase.map((n) => n.pitch))
+    } else {
+      await playPitchHint(currentPitch)
+    }
+  }, [mode, phrase, currentPitch])
+
+  const replayPhraseHint = useCallback(async () => {
+    setAssistedThisCard(true)
+    if (phrase.length > 0) await playPhraseHint(phrase.map((n) => n.pitch))
+  }, [phrase])
+
+  const replayChoir = useCallback(async () => {
+    if (!distractor || chords.length === 0) return
+    if (mode === 'phrase') {
+      await playChoirPhrase(chords, partId, distractorVolume)
+    } else if (chords[0]) {
+      await playChoirChord(chords[0], partId, distractorVolume)
+    }
+  }, [distractor, chords, mode, partId, distractorVolume])
+
+  // Auto-play choir when distractor enabled / card changes
+  useEffect(() => {
+    if (!distractor || chords.length === 0) return
+    const id = window.setTimeout(() => {
+      void replayChoir()
+    }, 280)
+    return () => window.clearTimeout(id)
+    // Only when card identity changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [distractor, currentPitch.midi, phrase.map((p) => p.pitch.midi).join(','), partId])
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
+      if (e.code === 'Space') {
+        e.preventDefault()
+        void playKey()
+      } else if (e.key === 'h' || e.key === 'H') {
+        void playHint()
+      } else if (e.key === 'r' || e.key === 'R') {
+        void replayChoir()
+      } else if (e.key === 'n' || e.key === 'N' || e.key === 'ArrowRight') {
+        setStats((s) => ({ ...s, streak: 0 }))
+        nextCard()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [playKey, playHint, replayChoir, nextCard])
+
+  return {
+    partId,
+    setPartId,
+    keyId,
+    setKeyId,
+    resolvedKey,
+    mode,
+    setMode,
+    chromatic,
+    setChromatic,
+    phraseLength,
+    setPhraseLength,
+    distractor,
+    setDistractor,
+    distractorVolume,
+    setDistractorVolume,
+    showChordLabel,
+    setShowChordLabel,
+    currentPitch,
+    phrase,
+    phraseIndex,
+    chords,
+    currentChord,
+    stats,
+    micPermission,
+    micError,
+    micEnabled,
+    enableMic,
+    detectedName,
+    centsOff,
+    holdProgress: calcHoldProgress(holdMs),
+    octaveSlip,
+    coaching,
+    locked,
+    assistedThisCard,
+    activeTarget,
+    playKey,
+    playHint,
+    replayPhraseHint,
+    replayChoir,
+    nextCard,
+  }
+}

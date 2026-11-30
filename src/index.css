@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+
+:root {
+  --paper: #f3eee4;
+  --paper-deep: #e8e0d2;
+  --ink: #1c1c1a;
+  --ink-soft: #3d3b36;
+  --ink-muted: #7a756c;
+  --rule: #d4cbba;
+  --emerald: #1f7a4c;
+  --emerald-soft: #d9efe3;
+  --amber: #b87514;
+  --amber-soft: #f5e6c8;
+  --amber-ink: #7a4e0b;
+  --crimson: #a33b3b;
+  --crimson-soft: #f0d6d6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Source Sans 3', system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #efe6d4 0%, transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, #e5dccb 0%, transparent 50%),
+    linear-gradient(180deg, #f7f2e8 0%, var(--paper) 45%, #ebe4d6 100%);
+}
+
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+}
+
+.app-shell {
+  background-image:
+    linear-gradient(rgba(28, 28, 26, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(28, 28, 26, 0.015) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.panel {
+  background: color-mix(in srgb, var(--paper) 88%, white);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55) inset, 0 10px 30px rgba(60, 45, 20, 0.04);
+}
+
+.control {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+}
+
+.paper-grain {
+  background-image: radial-gradient(rgba(28, 28, 26, 0.03) 0.6px, transparent 0.6px);
+  background-size: 3px 3px;
+  opacity: 0.55;
+}
+
+.staff-notation svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.panel {
+  animation: fade-rise 420ms ease-out both;
+}
+
+.panel:nth-of-type(2) {
+  animation-delay: 40ms;
+}
+
+.panel:nth-of-type(3) {
+  animation-delay: 80ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}
