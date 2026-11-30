@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { VOICE_PARTS } from '../../lib/music/parts'
 import { formatPitchName } from '../../lib/music/pitch'
 import type { PartId } from '../../lib/music/types'
-import { staffPositionLabel, staffZoneFor, topWeakSpots } from '../../lib/mastery/engine'
+import { staffPositionLabel, topWeakSpots } from '../../lib/mastery/engine'
 import type { MasteryState } from '../../lib/mastery/types'
 
 interface StatsViewProps {
@@ -88,7 +88,7 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
                   key={c.midi}
                   className="heat-cell"
                   style={{ background: masteryColor(c.mastery), opacity: c.attempts ? 1 : 0.35 }}
-                  title={`${formatPitchName(c.midi)} · ${staffPositionLabel(partId, c.midi)} · ${Math.round(c.mastery * 100)}% · ${staffZoneFor(partId, c.midi)}`}
+                  title={`${formatPitchName(c.midi)} · ${staffPositionLabel(partId, c.midi)} · ${Math.round(c.mastery * 100)}% mastery`}
                 >
                   <span>{formatPitchName(c.midi)}</span>
                 </div>

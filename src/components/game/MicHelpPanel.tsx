@@ -28,8 +28,8 @@ export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: Mic
         <ShieldAlert size={28} />
         <h3>Secure connection needed</h3>
         <p>
-          Browsers only allow the microphone on https:// or localhost. Open the hosted Choir Sight
-          link (or run the local dev server) instead of an insecure page.
+          Browsers only allow the microphone on a secure page. Open Choir Sight from its normal
+          https link instead of an insecure or file page.
         </p>
       </div>
     )
@@ -41,8 +41,8 @@ export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: Mic
         <ShieldAlert size={28} />
         <h3>Browser not supported</h3>
         <p>
-          This browser cannot access getUserMedia / AudioContext. Try the latest Safari on iPhone,
-          or Chrome / Firefox on Android and desktop.
+          This browser can’t use the microphone for pitch detection. Try the latest Safari on
+          iPhone, or Chrome / Firefox on Android and desktop.
         </p>
       </div>
     )

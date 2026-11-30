@@ -50,7 +50,7 @@ export function ProfileChip({ onSignIn, onToast }: ProfileChipProps) {
             onClick={() => {
               if (
                 window.confirm(
-                  'Delete account data? This wipes cloud progress, attempts, and profile for this user.',
+                  'Delete your account data? This permanently clears progress saved to this account.',
                 )
               ) {
                 void auth.deleteAccount().then((err) => {

@@ -83,15 +83,15 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
               <section>
                 <h3>Privacy</h3>
                 <p>
-                  Microphone audio is processed on your device only. Nothing is uploaded. Progress,
-                  trophies, and settings stay in this browser’s local storage until you reset them.
+                  Microphone audio is processed on your device only. Nothing is uploaded. As a
+                  guest, progress stays on this device. Sign in to save it to your account.
                 </p>
               </section>
               <section>
                 <h3>Install</h3>
                 <p>
-                  On supported browsers, use Add to Home Screen / Install for an offline-capable
-                  app icon when you open the hosted build.
+                  On supported phones and browsers, use Add to Home Screen or Install for a
+                  quick-launch icon that works offline.
                 </p>
               </section>
             </>

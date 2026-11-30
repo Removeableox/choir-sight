@@ -29,9 +29,9 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
             </button>
           </div>
           <p className="settings-hint">
-            Supabase keys are not configured in this build. Keep practicing as a guest — progress
-            stays on this device. When keys are added, you can sign in and sync across phones.
-          </p>
+              Sign-in isn’t available in this build yet. Keep practicing as a guest — progress stays
+              on this device. When accounts are ready, you can sign in and sync across phones.
+            </p>
           <button type="button" className="btn-game primary" onClick={onClose} data-testid="auth-guest">
             Continue as guest
           </button>
@@ -154,14 +154,11 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
                 Continue with Google
               </button>
               <p className="settings-hint">
-                Google sign-in uses your Pages redirect URL. Guest progress merges on first sign-in
-                (max XP, best stars, longest streak).
+                Use your Google account. Guest progress is saved on first sign-in.
               </p>
             </>
           ) : (
-            <p className="settings-hint">
-              Guest progress merges on first sign-in (max XP, best stars, longest streak).
-            </p>
+            <p className="settings-hint">Guest progress is saved on first sign-in.</p>
           )}
         </div>
       </aside>
