@@ -59,12 +59,13 @@ export function StaffNotation({
 
       const noteCount = Math.max(1, pitches.length)
       // Phrase fills the card; single note is a larger centered measure (hero staff)
+      const scale = layout === 'single' ? 1.22 : 1.12
       const drawWidth =
         layout === 'single'
-          ? Math.min(520, Math.max(340, Math.round(availWidth * 0.62)))
-          : Math.max(300, Math.round(availWidth * 0.94))
-      const height = layout === 'single' ? 248 : 230
-      const staveY = layout === 'single' ? 52 : 44
+          ? Math.min(560, Math.max(360, Math.round(availWidth * 0.7)))
+          : Math.max(300, Math.round(availWidth * 0.96))
+      const height = Math.round((layout === 'single' ? 200 : 188) * scale)
+      const staveY = Math.round((layout === 'single' ? 36 : 32) * scale)
 
       host.innerHTML = ''
       host.style.width = '100%'
@@ -72,10 +73,11 @@ export function StaffNotation({
       renderer.resize(drawWidth, height)
       const context = renderer.getContext()
       context.setFont('Source Sans 3', 10)
+      context.scale(scale, scale)
 
       const clefInfo = vexClef(clef)
-      const staveW = drawWidth - 20
-      const stave = new Stave(10, staveY, staveW)
+      const staveW = drawWidth / scale - 20
+      const stave = new Stave(10, staveY / scale, staveW)
       if (clefInfo.annotation) {
         stave.addClef(clefInfo.clef, 'default', clefInfo.annotation)
       } else {

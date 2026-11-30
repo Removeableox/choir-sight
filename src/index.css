@@ -84,7 +84,14 @@ body {
   border: 3px solid #d7c9ae;
   border-radius: 18px;
   box-shadow: 0 10px 0 #0a0f1d, inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  padding: 0.55rem 0.45rem 0.65rem;
+  padding: 0.4rem 0.35rem 0.45rem;
+}
+
+.staff-stage {
+  max-height: min(42vh, 320px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .eyebrow {
@@ -534,36 +541,39 @@ body {
 .part-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   border-radius: 999px;
   border: 2px solid var(--stroke);
   background: #141c38;
   color: var(--ink);
   font-weight: 800;
-  padding: 0.28rem 0.7rem 0.28rem 0.28rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
   cursor: pointer;
   box-shadow: 0 3px 0 #090d1a;
-  max-width: 100%;
-  overflow: hidden;
+  flex: 0 0 auto;
+  line-height: 1;
 }
 
 .part-emblem {
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.6rem;
+  height: 1.6rem;
   border-radius: 999px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 1.6rem;
   background: var(--cyan);
   color: #06241c;
   font-size: 0.72rem;
   font-weight: 900;
+  line-height: 1;
 }
 
 .part-name {
   font-size: 0.82rem;
   white-space: nowrap;
-  padding-right: 0.15rem;
+  padding-right: 0.1rem;
+  line-height: 1.2;
 }
 
 .headphones-pill {
