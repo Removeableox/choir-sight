@@ -178,33 +178,8 @@ body {
   background: var(--paper-deep);
 }
 
-@keyframes fade-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (min-width: 640px) {
-  .panel {
-    animation: fade-rise 420ms ease-out both;
-  }
-
-  .panel:nth-of-type(2) {
-    animation-delay: 40ms;
-  }
-
-  .panel:nth-of-type(3) {
-    animation-delay: 80ms;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel {
-    animation: none;
-  }
+/* Panels render at full opacity immediately — no entrance fade that can
+   leave desktop cards washed-out mid-animation or under animation-fill-mode. */
+.panel {
+  opacity: 1;
 }

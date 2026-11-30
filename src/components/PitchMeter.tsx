@@ -4,6 +4,8 @@ interface PitchMeterProps {
   centsOff: number | null
   detectedName: string | null
   targetName: string
+  /** When false, hide the letter name so sight-reading isn't spoiled. */
+  revealTargetName: boolean
   holdProgress: number
   octaveSlip: boolean
   coaching: string | null
@@ -15,6 +17,7 @@ export function PitchMeter({
   centsOff,
   detectedName,
   targetName,
+  revealTargetName,
   holdProgress,
   octaveSlip,
   coaching,
@@ -31,14 +34,19 @@ export function PitchMeter({
   else if (centsOff !== null && !inTune) statusColor = 'var(--crimson)'
   else if (inTune) statusColor = 'var(--emerald)'
 
+  const targetLabel = revealTargetName ? targetName : '•••'
+
   return (
-    <div className="pitch-meter space-y-3">
+    <div className="pitch-meter space-y-3" data-testid="pitch-meter">
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
             Detected
           </p>
-          <p className="font-display text-2xl text-[var(--ink)] tabular-nums">
+          <p
+            className="font-display text-2xl text-[var(--ink)] tabular-nums"
+            data-testid="detected-note"
+          >
             {micActive ? detectedName ?? '—' : 'Mic off'}
           </p>
         </div>
@@ -46,7 +54,13 @@ export function PitchMeter({
           <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
             Target
           </p>
-          <p className="font-display text-2xl text-[var(--ink)] tabular-nums">{targetName}</p>
+          <p
+            className="font-display text-2xl text-[var(--ink)] tabular-nums tracking-wider"
+            data-testid="target-note"
+            aria-label={revealTargetName ? `Target ${targetName}` : 'Target hidden'}
+          >
+            {targetLabel}
+          </p>
         </div>
       </div>
 
@@ -96,8 +110,8 @@ export function PitchMeter({
         </p>
       )}
       {locked && (
-        <p className="text-sm font-medium text-[var(--emerald)]" role="status">
-          Locked in
+        <p className="text-sm font-medium text-[var(--emerald)]" role="status" data-testid="locked-in">
+          Locked in · {targetName}
         </p>
       )}
     </div>

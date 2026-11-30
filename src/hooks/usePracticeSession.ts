@@ -77,6 +77,8 @@ export function usePracticeSession() {
   const [choirMuted, setChoirMuted] = useState(false)
   const [autoTonic, setAutoTonic] = useState(true)
   const [headphonesDismissed, setHeadphonesDismissed] = useState(false)
+  /** Beginner toggle: reveal target letter name while listening (default off). */
+  const [showNoteName, setShowNoteName] = useState(false)
 
   const [currentPitch, setCurrentPitch] = useState<Pitch>(() =>
     generateSingleNote('bass', resolveKey('C')),
@@ -471,6 +473,8 @@ export function usePracticeSession() {
     setAutoTonic,
     headphonesDismissed,
     setHeadphonesDismissed,
+    showNoteName,
+    setShowNoteName,
     currentPitch,
     phrase,
     phraseIndex,

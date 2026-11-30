@@ -55,7 +55,7 @@ export default function App() {
           </div>
         </header>
 
-        <section className="panel space-y-3 p-3 sm:space-y-4 sm:p-5">
+        <section className="panel space-y-3 p-3 sm:space-y-4 sm:p-5" data-testid="controls-panel">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
             <div className="space-y-2 sm:space-y-3">
               <Label>Voice part</Label>
@@ -197,6 +197,16 @@ export default function App() {
               />
               Auto tonic on key change
             </label>
+            <label className="inline-flex items-center gap-2 text-sm text-[var(--ink-soft)]">
+              <input
+                type="checkbox"
+                checked={s.showNoteName}
+                onChange={(e) => s.setShowNoteName(e.target.checked)}
+                className="accent-[var(--ink)]"
+                data-testid="show-note-name"
+              />
+              Show note name
+            </label>
           </div>
 
           {s.distractor && !s.headphonesDismissed && (
@@ -205,8 +215,8 @@ export default function App() {
               data-testid="headphones-tip"
               role="status"
             >
-              <span className="min-w-0 flex-1 truncate text-[12px] sm:text-sm">
-                Headphones recommended — your {part.label.toLowerCase()} part is muted in the choir.
+              <span className="min-w-0 flex-1 text-[12px] leading-snug sm:text-sm">
+                Headphones recommended — your part is muted in the choir
               </span>
               <button
                 type="button"
@@ -254,7 +264,7 @@ export default function App() {
         </section>
 
         <section className="grid gap-3 sm:gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="panel space-y-3 p-3 sm:space-y-4 sm:p-5">
+          <div className="panel space-y-3 p-3 sm:space-y-4 sm:p-5" data-testid="actions-panel">
             <div className="flex flex-wrap gap-2">
               <ActionButton
                 onClick={() => void s.playKey()}
@@ -303,7 +313,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="panel space-y-3 p-3 sm:space-y-4 sm:p-5">
+          <div className="panel space-y-3 p-3 sm:space-y-4 sm:p-5" data-testid="mic-panel">
             {!s.showMicPanel ? (
               <div className="space-y-3">
                 <p className="text-sm text-[var(--ink-soft)]">
@@ -343,6 +353,9 @@ export default function App() {
                   centsOff={s.centsOff}
                   detectedName={s.detectedName}
                   targetName={s.activeTarget.name}
+                  revealTargetName={
+                    s.showNoteName || s.locked || s.assistedThisCard
+                  }
                   holdProgress={s.holdProgress}
                   octaveSlip={s.octaveSlip}
                   coaching={s.coaching}
