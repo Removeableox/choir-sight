@@ -2,6 +2,7 @@
   "name": "Choir Sight — Hold Your Part",
   "short_name": "Choir Sight",
   "description": "Sight-read your choir part, lock the pitch, and survive the distractor choir. On-device mic — nothing uploaded.",
+  "id": "/choir-sight/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

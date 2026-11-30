@@ -1,5 +1,7 @@
 # Choir Sight — Hold Your Part
 
+**Live:** [https://removeableox.github.io/choir-sight/](https://removeableox.github.io/choir-sight/)
+
 Sight-singing flashcards for **Soprano, Alto, Tenor, and Bass**. See the note, sing it in the right octave, hold ±35¢ to lock, then survive a 3-part choir distractor. Campaign levels, daily 7-card runs, combos, XP ranks, and trophies — with on-device YIN pitch detection (nothing uploaded).
 
 ## Quick start
@@ -46,14 +48,12 @@ Open `choir-sight.html` in Chrome, Safari, or Edge. The service worker is **not*
 
 ## Deploy (GitHub Pages)
 
-The repo includes `.github/workflows/deploy-pages.yml`. Vite uses `base: './'` so assets resolve on any static host or subpath.
+Hosted at **https://removeableox.github.io/choir-sight/** via `.github/workflows/deploy-pages.yml`. Vite uses `base: './'` so assets resolve on the `/choir-sight/` subpath (and any other static host).
 
-1. Push to GitHub.
-2. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. On push to `main`, the workflow builds `dist/` and deploys Pages.
-4. Share the Pages URL; friends can **Add to Home Screen** on supported browsers.
-
-You can also upload `dist/` to any static host (Netlify, Cloudflare Pages, S3, etc.).
+1. Push to `main` on [Removeableox/choir-sight](https://github.com/Removeableox/choir-sight).
+2. Repo **Settings → Pages → Build and deployment → Source: GitHub Actions** (or enable via API with `build_type=workflow`).
+3. The workflow builds `dist/` and deploys Pages.
+4. Friends can open the live URL and **Add to Home Screen** on supported browsers.
 
 ## Shortcuts (in play)
 
