@@ -14,7 +14,7 @@ describe('auth redirect errors', () => {
 
   it('consumes hash error params and cleans the URL', () => {
     const replaceState = vi.fn()
-    vi.stubGlobal('history', { ...history, replaceState, state: null })
+    vi.stubGlobal('history', { replaceState, state: null })
     const loc = {
       href: 'https://removeableox.github.io/choir-sight/#error=access_denied&error_code=access_denied&error_description=User+denied',
       hash: '#error=access_denied&error_code=access_denied&error_description=User+denied',
@@ -29,7 +29,7 @@ describe('auth redirect errors', () => {
 
   it('consumes query error params', () => {
     const replaceState = vi.fn()
-    vi.stubGlobal('history', { ...history, replaceState, state: null })
+    vi.stubGlobal('history', { replaceState, state: null })
     const loc = {
       href: 'https://removeableox.github.io/choir-sight/?error=server_error&error_description=Boom',
       hash: '',
