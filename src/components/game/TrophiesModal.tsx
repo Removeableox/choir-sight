@@ -11,6 +11,7 @@ function formatEarned(iso: string | undefined): string | null {
   if (!iso) return null
   try {
     const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return null
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
   } catch {
     return null
@@ -34,7 +35,7 @@ export function TrophiesModal({ progress, onClose }: TrophiesModalProps) {
             <X size={18} />
           </button>
         </div>
-        <div className="trophy-grid">
+        <div className="trophy-grid" data-testid="trophy-grid">
           {ACHIEVEMENTS.map((a) => {
             const unlocked = !!progress.achievements[a.id]
             const Icon = ACHIEVEMENT_ICONS[a.icon] ?? Lock
@@ -54,26 +55,27 @@ export function TrophiesModal({ progress, onClose }: TrophiesModalProps) {
                 <strong>{a.title}</strong>
                 <p className="trophy-flavour">{a.flavour}</p>
                 <p className="trophy-desc">{a.description}</p>
-                {unlocked && earnedAt && (
+                {unlocked ? (
                   <span className="trophy-earned" data-testid={`trophy-${a.id}-earned`}>
-                    Unlocked {earnedAt}
+                    Unlocked {earnedAt ?? 'recently'}
                   </span>
-                )}
-                {!unlocked && a.target > 1 && (
-                  <div className="trophy-progress" data-testid={`trophy-${a.id}-progress`}>
-                    <div className="trophy-progress-track">
-                      <div
-                        className="trophy-progress-fill"
-                        style={{ width: `${Math.round(ratio * 100)}%` }}
-                      />
-                    </div>
-                    <span className="trophy-prog">
-                      {prog}/{a.target}
-                    </span>
+                ) : (
+                  <div className="trophy-locked-block" data-testid={`trophy-${a.id}-locked`}>
+                    <span className="trophy-prog">Locked</span>
+                    {a.target > 1 && (
+                      <div className="trophy-progress" data-testid={`trophy-${a.id}-progress`}>
+                        <div className="trophy-progress-track">
+                          <div
+                            className="trophy-progress-fill"
+                            style={{ width: `${Math.round(ratio * 100)}%` }}
+                          />
+                        </div>
+                        <span className="trophy-prog">
+                          {prog}/{a.target}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                )}
-                {!unlocked && a.target <= 1 && (
-                  <span className="trophy-prog">Locked</span>
                 )}
               </div>
             )

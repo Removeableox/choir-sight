@@ -20,7 +20,6 @@ import {
 } from 'lucide-react'
 import {
   ACHIEVEMENTS,
-  APP_TIMEZONE,
   appDateKey,
   describeTrophyProgress,
   formatPracticeDuration,
@@ -133,6 +132,8 @@ export function HomeView({
     () => (mastery ? topWeakSpots(mastery, 3).filter((w) => w.part === progress.preferredPart) : []),
     [mastery, progress.preferredPart],
   )
+  /** Enough history to claim “looking good” vs “not enough data yet”. */
+  const weakSpotHistoryReady = progress.totalLocks >= 8
   const starsEarned = useMemo(() => {
     let total = 0
     for (const s of Object.values(progress.levelStars)) total += s
@@ -344,7 +345,9 @@ export function HomeView({
             blurb={
               weakSpots.length
                 ? 'Drill the notes that still trip you up'
-                : 'No standout weak spots yet — keep singing'
+                : weakSpotHistoryReady
+                  ? 'No standout weak spots yet — keep singing'
+                  : 'Sing a few notes and we’ll find them'
             }
             stats={
               weakSpots.length
@@ -352,7 +355,9 @@ export function HomeView({
                     label: w.headline,
                     value: w.traits || 'Needs work',
                   }))
-                : [{ label: 'Status', value: 'Looking good' }]
+                : weakSpotHistoryReady
+                  ? [{ label: 'Status', value: 'Looking good' }]
+                  : [{ label: 'Status', value: 'Need a few locks first' }]
             }
             cta="Drill"
             onOpen={onWeakSpots}
@@ -403,7 +408,7 @@ export function HomeView({
           </p>
           <h2>7-Card Gauntlet</h2>
           <p className="daily-date" data-testid="daily-date">
-            {today} · same seed for everyone today ({APP_TIMEZONE.replace('_', ' ')})
+            {today} · same seed for everyone today
           </p>
           <div className="daily-meta">
             <span className="pill-fire">

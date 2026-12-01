@@ -53,7 +53,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'virtuoso-spark',
     title: 'Virtuoso Spark',
-    description: 'Lock a note so fast it earns the top Instant rating',
+    description: 'Lock a note at the fastest speed rating',
     flavour: 'Blink and it’s already locked.',
     icon: 'star',
     target: 1,
@@ -308,6 +308,9 @@ export function evaluateAchievements(
       next.achievements[id] = true
       next.achievementUnlockedAt[id] = now
       unlocked.push(id)
+    } else if (!next.achievementUnlockedAt[id]) {
+      // Older saves marked unlocked without a date — backfill so the collection never looks broken.
+      next.achievementUnlockedAt[id] = now
     }
   }
 
@@ -420,7 +423,21 @@ export function evaluateAchievements(
     setProgress('all-parts', 4, 4)
   }
 
+  // Any trophy already marked unlocked must have an unlock date (legacy saves).
+  for (const def of ACHIEVEMENTS) {
+    if (next.achievements[def.id] && !next.achievementUnlockedAt[def.id]) {
+      next.achievementUnlockedAt[def.id] = now
+    }
+  }
+
   return { progress: next, unlocked }
+}
+
+/** Every unlocked trophy has a date; used by UI + tests. */
+export function everyUnlockedHasDate(progress: PlayerProgress): boolean {
+  return ACHIEVEMENTS.every(
+    (a) => !progress.achievements[a.id] || Boolean(progress.achievementUnlockedAt[a.id]),
+  )
 }
 
 /**
