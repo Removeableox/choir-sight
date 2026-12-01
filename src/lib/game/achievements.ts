@@ -8,6 +8,7 @@ import { createRun, summarizeRun } from './scoring'
 import type { AchievementDef, CardResult, PlayerProgress, RunSummary } from './types'
 import type { MasteryState } from '../mastery/types'
 import { PART_ORDER } from '../music/parts'
+import { normalizeUnlockIso, unlockIsoForMoment } from './appDay'
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   {
@@ -293,7 +294,10 @@ export function evaluateAchievements(
     now?: string
   } = {},
 ): { progress: PlayerProgress; unlocked: string[] } {
-  const now = opts.now ?? new Date().toISOString()
+  const clock = opts.now ? new Date(opts.now) : new Date()
+  const unlockStamp = unlockIsoForMoment(
+    Number.isNaN(clock.getTime()) ? new Date() : clock,
+  )
   const next: PlayerProgress = {
     ...progress,
     achievements: { ...progress.achievements },
@@ -306,11 +310,11 @@ export function evaluateAchievements(
   const grant = (id: string) => {
     if (!next.achievements[id]) {
       next.achievements[id] = true
-      next.achievementUnlockedAt[id] = now
+      next.achievementUnlockedAt[id] = unlockStamp
       unlocked.push(id)
     } else if (!next.achievementUnlockedAt[id]) {
-      // Older saves marked unlocked without a date — backfill so the collection never looks broken.
-      next.achievementUnlockedAt[id] = now
+      // Older saves marked unlocked without a date — backfill on the Toronto calendar day.
+      next.achievementUnlockedAt[id] = unlockStamp
     }
   }
 
@@ -423,10 +427,15 @@ export function evaluateAchievements(
     setProgress('all-parts', 4, 4)
   }
 
-  // Any trophy already marked unlocked must have an unlock date (legacy saves).
+  // Any trophy already marked unlocked must have an unlock date (legacy saves),
+  // and UTC-evening stamps are rewritten onto the America/Toronto calendar day.
   for (const def of ACHIEVEMENTS) {
-    if (next.achievements[def.id] && !next.achievementUnlockedAt[def.id]) {
-      next.achievementUnlockedAt[def.id] = now
+    if (!next.achievements[def.id]) continue
+    const prev = next.achievementUnlockedAt[def.id]
+    if (!prev) {
+      next.achievementUnlockedAt[def.id] = unlockStamp
+    } else {
+      next.achievementUnlockedAt[def.id] = normalizeUnlockIso(prev)
     }
   }
 

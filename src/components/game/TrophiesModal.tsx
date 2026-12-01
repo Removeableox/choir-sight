@@ -1,21 +1,10 @@
 import { Lock, X } from 'lucide-react'
-import { ACHIEVEMENTS, type PlayerProgress } from '../../lib/game'
+import { ACHIEVEMENTS, formatUnlockDate, type PlayerProgress } from '../../lib/game'
 import { ACHIEVEMENT_ICONS } from './Icons'
 
 interface TrophiesModalProps {
   progress: PlayerProgress
   onClose: () => void
-}
-
-function formatEarned(iso: string | undefined): string | null {
-  if (!iso) return null
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return null
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  } catch {
-    return null
-  }
 }
 
 export function TrophiesModal({ progress, onClose }: TrophiesModalProps) {
@@ -40,7 +29,7 @@ export function TrophiesModal({ progress, onClose }: TrophiesModalProps) {
             const unlocked = !!progress.achievements[a.id]
             const Icon = ACHIEVEMENT_ICONS[a.icon] ?? Lock
             const prog = progress.achievementProgress[a.id] ?? 0
-            const earnedAt = formatEarned(progress.achievementUnlockedAt[a.id])
+            const earnedAt = formatUnlockDate(progress.achievementUnlockedAt[a.id])
             const ratio = a.target > 0 ? Math.min(1, prog / a.target) : unlocked ? 1 : 0
             return (
               <div
