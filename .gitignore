@@ -27,3 +27,8 @@ choir-sight.html
 dist-single/
 
 artifacts-tmp/
+
+# OMR models (downloaded by scripts/fetch-omr-models.mjs; too large for git)
+public/models/**/*.onnx
+public/models/**/.*.part
+public/models/**/.tmp.zip

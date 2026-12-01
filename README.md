@@ -18,7 +18,7 @@ Open [http://127.0.0.1:43147](http://127.0.0.1:43147). Allow the microphone for 
 ## How to use
 
 1. Pick your voice part on first launch (clef and range follow the part).
-2. Start **Daily**, a **Campaign** level, **Free Practice**, or **Weak Spots**.
+2. Start **Daily**, a **Campaign** level, **Free Practice**, **Weak Spots**, or **Sing from a score**.
 3. Enable the mic, sing the written pitch (right octave matters), and hold to lock.
 4. Open **Stats** for a mastery heatmap and drill your weakest pitches.
 5. Optional: **Sign in** to sync XP, trophies, and attempts across devices.
@@ -39,6 +39,19 @@ Progress stays in this browser’s `localStorage` until you sign in (Settings �
 - **Daily Run** — deterministic 7-card gauntlet (UTC date seed) + shareable result
 - **Free Practice** — sandbox (Settings → key / mode / distractor / Adaptive)
 - **Weak Spots** — 8-card drill from your weakest pitches (works for guests too)
+- **Sing from a score** — upload a photo or PDF of an SATB page; practice note-by-note or in time with piano. Time counts toward your daily goal and shows under Stats → Where time went. Unclear pages are rejected (no half-read guesses).
+
+### Score reader (on-device)
+
+Choir Sight uses [homr-web](https://github.com/jymen/homr-web) (AGPL-3.0; see `LICENSE.homr-web` / `NOTICE.homr-web`) entirely in the browser — no server key. Models download on first use (or during `npm run omr:models` / CI deploy).
+
+**Reads well:** clear, straight-on printed hymn-style grand staff with S+A on the treble staff and T+B on the bass staff (chorded voices).
+
+**Usually rejects:** non-music photos, blurry/angled shots it can’t trust, open-score pages with unnamed “Voice” parts, and layouts that don’t yield balanced SATB.
+
+```bash
+npm run omr:models   # fetch ONNX models into public/models (gitignored)
+```
 
 ## Set up Supabase
 
@@ -75,7 +88,9 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 | `npm test` | Vitest unit tests |
 | `npm run build` | Typecheck + production `dist/` (PWA-ready) |
 | `npm run build:single` | One-file `choir-sight.html` (file:// friendly) |
+| `npm run omr:models` | Download on-device score-reader models into `public/models` |
 | `npm run capture:r11` | Playwright Round 11 visual suite |
+| `node scripts/capture-sheet.mjs` | Screenshots for Sing from a score |
 
 ## Deploy (GitHub Pages)
 

@@ -12,9 +12,22 @@ export default defineConfig({
     port: 43147,
     strictPort: true,
   },
+  preview: {
+    host: '127.0.0.1',
+    port: 43148,
+    strictPort: true,
+  },
+  optimizeDeps: {
+    // Keep OpenCV / ORT out of the pre-bundle so the OMR worker loads cleanly.
+    exclude: ['homr-web', 'onnxruntime-web'],
+    include: ['homr-web > @techstark/opencv-js'],
+  },
+  worker: {
+    format: 'es',
+  },
   build: {
-    // VexFlow engraving bundle is large by nature; it is code-split on demand.
-    chunkSizeWarningLimit: 1600,
+    // VexFlow engraving + optional OMR chunks are large by nature.
+    chunkSizeWarningLimit: 2200,
   },
   test: {
     globals: true,

@@ -1,7 +1,7 @@
 import type { PracticeByCategory } from './practiceCategories'
 import type { KeyId, ModeId, PartId } from '../music/types'
 
-export type PlayMode = 'campaign' | 'daily' | 'free' | 'weakspots'
+export type PlayMode = 'campaign' | 'daily' | 'free' | 'weakspots' | 'sheet'
 
 export type RatingTier = 'virtuoso' | 'lockedIn' | 'steady' | 'assisted'
 

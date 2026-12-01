@@ -29,7 +29,7 @@ import type { CardCompleteInfo } from './usePracticeSession'
 
 export type { CardCompleteInfo }
 
-export type AppView = 'home' | 'play' | 'results' | 'stats'
+export type AppView = 'home' | 'play' | 'results' | 'stats' | 'sheet'
 
 declare global {
   interface Window {
@@ -181,6 +181,27 @@ export function useGameController() {
       levelId: null,
       seed: `weak-${Date.now()}`,
       cardCount: 8,
+    })
+    setActiveLevel(null)
+    setRun(nextRun)
+    setSummary(null)
+    setView('play')
+    return nextRun
+  }, [])
+
+  const goSheet = useCallback(() => {
+    setView('sheet')
+    setRun(null)
+    setSummary(null)
+    setActiveLevel(null)
+  }, [])
+
+  const startSheet = useCallback((cardCount: number) => {
+    const nextRun = createRun({
+      mode: 'sheet',
+      levelId: null,
+      seed: `sheet-${Date.now()}`,
+      cardCount: Math.max(1, cardCount),
     })
     setActiveLevel(null)
     setRun(nextRun)
@@ -581,6 +602,8 @@ export function useGameController() {
     startDaily,
     startFree,
     startWeakSpots,
+    goSheet,
+    startSheet,
     goStats,
     replaceProgress,
     handleCardComplete,

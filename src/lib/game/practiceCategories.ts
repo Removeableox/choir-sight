@@ -4,6 +4,7 @@ export const PRACTICE_CATEGORIES = [
   'campaign',
   'free',
   'weakspots',
+  'sheet',
   'other',
 ] as const
 
@@ -17,6 +18,7 @@ export const PRACTICE_CATEGORY_LABELS: Record<PracticeCategory, string> = {
   campaign: 'Campaign',
   free: 'Free Practice',
   weakspots: 'Weak Spots',
+  sheet: 'Sing from a score',
   other: 'Earlier practice',
 }
 
@@ -25,15 +27,22 @@ export const PRACTICE_CATEGORY_COLORS: Record<PracticeCategory, string> = {
   campaign: '#f0c14a',
   free: '#3de0c5',
   weakspots: '#ff7a59',
+  sheet: '#5a8f6a',
   other: '#6b7a99',
 }
 
 export function emptyPracticeByCategory(): PracticeByCategory {
-  return { daily: 0, campaign: 0, free: 0, weakspots: 0, other: 0 }
+  return { daily: 0, campaign: 0, free: 0, weakspots: 0, sheet: 0, other: 0 }
 }
 
 export function playModeToCategory(mode: string | null | undefined): PracticeCategory {
-  if (mode === 'daily' || mode === 'campaign' || mode === 'free' || mode === 'weakspots') {
+  if (
+    mode === 'daily' ||
+    mode === 'campaign' ||
+    mode === 'free' ||
+    mode === 'weakspots' ||
+    mode === 'sheet'
+  ) {
     return mode
   }
   return 'other'

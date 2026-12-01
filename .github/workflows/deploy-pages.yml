@@ -32,6 +32,8 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
+      - name: Fetch OMR models
+        run: CHOIR_SIGHT_OMR_MINIMAL=1 node scripts/fetch-omr-models.mjs
       - name: Build
         run: npm run build
         env:

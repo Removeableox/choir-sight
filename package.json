@@ -12,13 +12,17 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "icons": "node scripts/generate-icons.mjs",
+    "omr:models": "CHOIR_SIGHT_OMR_MINIMAL=1 node scripts/fetch-omr-models.mjs",
     "capture:r9": "node scripts/capture-r9.mjs",
     "capture:r11": "node scripts/capture-r11.mjs",
+    "capture:sheet": "node scripts/capture-sheet.mjs",
     "test:e2e": "node scripts/capture-r11.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "homr-web": "^0.6.3",
     "lucide-react": "^1.84.0",
+    "pdfjs-dist": "^5.4.296",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vexflow": "^5.11.0"

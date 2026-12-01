@@ -19,15 +19,24 @@ import { HelpModal } from './components/game/HelpModal'
 import { MicHelpPanel } from './components/game/MicHelpPanel'
 import { AuthModal } from './components/game/AuthModal'
 import { StatsView } from './components/game/StatsView'
+import { SheetScoreView } from './components/game/SheetScoreView'
 import { ToastStack, type ToastMessage } from './components/ui/Toast'
 import { useGameController } from './hooks/useGameController'
 import { usePracticeSession } from './hooks/usePracticeSession'
 import { usePracticeTimer } from './hooks/usePracticeTimer'
 import { useAuth } from './lib/auth/AuthContext'
 import { consumeAuthRedirectError } from './lib/auth/authRedirectErrors'
+import { playPitchHint } from './lib/audio/synth'
 import { recordAttempt, weakSpotDrillMidis } from './lib/mastery/engine'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
+import { pitchFromMidi } from './lib/music/pitch'
 import type { KeyId, ModeId, PartId } from './lib/music/types'
+import {
+  distractorMidisAt,
+  notesForPartRange,
+  type ScoreNote,
+  type SheetPracticePlan,
+} from './lib/score'
 import { achievementById, getLevel } from './lib/game'
 
 export default function App() {
@@ -114,10 +123,24 @@ export default function App() {
     }
   }, [pushToast])
 
+  const sheetNotesRef = useRef<ScoreNote[]>([])
+  const sheetPlanRef = useRef<SheetPracticePlan | null>(null)
+  const sheetMelodyTimerRef = useRef<number | null>(null)
+  const sheetLockedThisCardRef = useRef(false)
+
+  const clearSheetMelodyTimer = useCallback(() => {
+    if (sheetMelodyTimerRef.current != null) {
+      window.clearTimeout(sheetMelodyTimerRef.current)
+      sheetMelodyTimerRef.current = null
+    }
+  }, [])
+
   const practice = usePracticeSession({
     autoAdvance: false,
     onCardComplete: (info) => {
       pendingAdvance.current = true
+      sheetLockedThisCardRef.current = true
+      clearSheetMelodyTimer()
       const target = practice.activeTarget
       const sample = {
         part: practice.partId,
@@ -203,6 +226,38 @@ export default function App() {
         forcePool: pool,
         adaptive: true,
       })
+    } else if (game.run.mode === 'sheet') {
+      const note = sheetNotesRef.current[idx]
+      const plan = sheetPlanRef.current
+      if (note && plan) {
+        sheetLockedThisCardRef.current = false
+        practice.applyConfig({
+          partId: plan.partId,
+          keyId: 'C',
+          mode: 'single',
+          chromatic: true,
+          distractor: plan.mode === 'melody' ? plan.distractor : false,
+          forcePool: [note.midi],
+          adaptive: false,
+        })
+        if (plan.mode === 'melody') {
+          clearSheetMelodyTimer()
+          const pitch = pitchFromMidi(note.midi)
+          void playPitchHint(pitch, 0.42)
+          if (plan.distractor) {
+            const others = distractorMidisAt(plan.score, note.eventIndex, plan.partId)
+            for (const m of others) {
+              void playPitchHint(pitchFromMidi(m), 0.14)
+            }
+          }
+          const ms = Math.max(700, note.durationBeats * 1000)
+          sheetMelodyTimerRef.current = window.setTimeout(() => {
+            if (sheetLockedThisCardRef.current) return
+            game.skipCard()
+            practice.nextCard()
+          }, ms)
+        }
+      }
     }
     if (pendingAdvance.current) {
       pendingAdvance.current = false
@@ -210,6 +265,7 @@ export default function App() {
       const t = window.setTimeout(() => practice.nextCard(), 280)
       return () => window.clearTimeout(t)
     }
+    return () => clearSheetMelodyTimer()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.view, game.run?.cardIndex, game.run?.mode, game.activeLevel?.id])
 
@@ -266,6 +322,28 @@ export default function App() {
     })
     window.setTimeout(() => practice.nextCard(), 50)
   }, [game, practice, auth.mastery])
+
+  const startSheetPractice = useCallback(
+    (plan: SheetPracticePlan) => {
+      const notes = notesForPartRange(plan.score, plan.partId, plan.start, plan.end)
+      if (!notes.length) return
+      sheetPlanRef.current = plan
+      sheetNotesRef.current = notes
+      game.setPreferredPart(plan.partId)
+      game.startSheet(notes.length)
+      practice.applyConfig({
+        partId: plan.partId,
+        keyId: 'C',
+        mode: 'single',
+        chromatic: true,
+        distractor: plan.mode === 'melody' ? plan.distractor : false,
+        forcePool: [notes[0]!.midi],
+        adaptive: false,
+      })
+      window.setTimeout(() => practice.nextCard(), 50)
+    },
+    [game, practice],
+  )
 
   const cyclePart = useCallback(() => {
     const idx = PART_ORDER.indexOf(practice.partId)
@@ -360,6 +438,7 @@ export default function App() {
             onStartLevel={startLevel}
             onDaily={startDaily}
             onFree={startFree}
+            onSheet={game.goSheet}
             onWeakSpots={startWeakSpots}
             onStats={game.goStats}
             onTrophies={() => setShowTrophies(true)}
@@ -383,6 +462,16 @@ export default function App() {
             partId={game.progress.preferredPart}
             onBack={game.goHome}
             onDrill={startWeakSpots}
+          />
+        </div>
+      )}
+
+      {game.view === 'sheet' && (
+        <div className="game-frame">
+          <SheetScoreView
+            preferredPart={game.progress.preferredPart}
+            onBack={game.goHome}
+            onStart={startSheetPractice}
           />
         </div>
       )}
@@ -440,11 +529,19 @@ export default function App() {
             )}
             <div className="staff-meta">
               <span>
-                {game.run.mode === 'weakspots' ? 'Weak Spots · ' : ''}
-                {practice.resolvedKey.label}
+                {game.run.mode === 'weakspots'
+                  ? 'Weak Spots · '
+                  : game.run.mode === 'sheet'
+                    ? sheetPlanRef.current?.mode === 'melody'
+                      ? 'Melody · '
+                      : 'Score · '
+                    : ''}
+                {game.run.mode === 'sheet'
+                  ? `note ${game.run.cardIndex + 1}/${game.run.cardCount}`
+                  : practice.resolvedKey.label}
                 {practice.mode === 'phrase' &&
                   ` · note ${Math.min(practice.phraseIndex + 1, staffPitches.length)}/${staffPitches.length}`}
-                {practice.adaptive ? ' · Adaptive' : ''}
+                {practice.adaptive && game.run.mode !== 'sheet' ? ' · Adaptive' : ''}
               </span>
               {practice.distractor && practice.showChordLabel && practice.currentChord && (
                 <span className="chord-chip" data-testid="chord-label">
@@ -583,6 +680,8 @@ export default function App() {
                 startDaily()
               } else if (game.summary?.mode === 'weakspots') {
                 startWeakSpots()
+              } else if (game.summary?.mode === 'sheet') {
+                game.goSheet()
               } else {
                 startFree()
               }

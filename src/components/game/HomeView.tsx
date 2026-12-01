@@ -9,6 +9,7 @@ import {
   Lock,
   Map,
   Play,
+  ScanLine,
   Settings,
   Share2,
   Star,
@@ -39,6 +40,7 @@ interface HomeViewProps {
   onStartLevel: (id: number) => void
   onDaily: () => void
   onFree: () => void
+  onSheet?: () => void
   onWeakSpots?: () => void
   onStats?: () => void
   onTrophies: () => void
@@ -60,6 +62,7 @@ export function HomeView({
   onStartLevel,
   onDaily,
   onFree,
+  onSheet,
   onWeakSpots,
   onStats,
   onTrophies,
@@ -205,6 +208,16 @@ export function HomeView({
           meta={formatPracticeDuration(todayMs) + ' today'}
           onOpen={onFree}
         />
+        {onSheet && (
+          <GalleryCard
+            testId="sing-from-score"
+            icon={<ScanLine size={22} />}
+            title="Sing from a score"
+            blurb="Upload a choir page and practice your part"
+            meta="Photo or PDF"
+            onOpen={onSheet}
+          />
+        )}
         {onWeakSpots && (
           <GalleryCard
             testId="weak-spots"
