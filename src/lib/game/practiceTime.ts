@@ -91,15 +91,32 @@ export function goalMs(minutes: number): number {
   return Math.max(1, Math.round(minutes)) * 60_000
 }
 
+/**
+ * Totals / home meta / Daily goal / category minutes.
+ * Never shows seconds once past a full minute (`33m`, `6h 13m`, `6m today`).
+ * Under a minute stays as seconds (`3s`). Zero is `0m`.
+ */
 export function formatPracticeDuration(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000))
   const h = Math.floor(totalSec / 3600)
   const m = Math.floor((totalSec % 3600) / 60)
   const s = totalSec % 60
   if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
-  // Skip “00s” — whole minutes read as “37m”, not “37m 00s”.
-  if (m > 0) return s > 0 ? `${m}m ${s.toString().padStart(2, '0')}s` : `${m}m`
-  // Zero time is “0m”, never “0s” (home gallery was showing “0S TODAY”).
+  if (m > 0) return `${m}m`
+  if (totalSec <= 0) return '0m'
+  return `${s}s`
+}
+
+/**
+ * Averages may keep seconds, without zero-padding (`11m 1s`, `9m 15s`).
+ */
+export function formatPracticeAverage(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
+  if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`
   if (totalSec <= 0) return '0m'
   return `${s}s`
 }

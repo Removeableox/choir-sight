@@ -1738,11 +1738,11 @@ body {
 
 .toast-stack {
   position: fixed;
-  z-index: 100;
-  /* Home / Stats / modals: top-center — clears Guest (top-right) and foot charts. */
+  z-index: 35; /* below modal backdrop (40) — never cover Settings / Sign-in / Help */
+  /* Home: top-center under the Guest chip — clears gallery and Daily Start. */
   left: 50%;
   right: auto;
-  top: max(0.65rem, env(safe-area-inset-top, 0px));
+  top: max(2.85rem, calc(env(safe-area-inset-top, 0px) + 2.35rem));
   bottom: auto;
   transform: translateX(-50%);
   display: grid;
@@ -1756,15 +1756,26 @@ body {
 }
 
 /*
- * Play view: top-right under the HUD so unlock feedback never covers the
- * mic panel or Tonic / Hint / Skip controls.
+ * Play: centered in the gap below the full HUD (rank + score/combo + nav icons).
+ * Clears mic, Tonic/Hint/Phrase/Skip, score, combo, card progress, and toolbar.
  */
+.game-shell[data-toast-context='play'] .toast-stack,
 .game-shell:has([data-testid='play-view']) .toast-stack {
-  left: auto;
-  right: 0.75rem;
-  transform: none;
-  top: max(4.35rem, calc(env(safe-area-inset-top, 0px) + 3.85rem));
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  top: max(10.75rem, calc(env(safe-area-inset-top, 0px) + 10.1rem));
   bottom: auto;
+  width: min(22rem, calc(100vw - 1.5rem));
+  z-index: 20;
+}
+
+@media (max-width: 520px) {
+  .game-shell[data-toast-context='play'] .toast-stack,
+  .game-shell:has([data-testid='play-view']) .toast-stack {
+    /* Phone HUD wraps taller (part pill + icon row). */
+    top: max(12.25rem, calc(env(safe-area-inset-top, 0px) + 11.5rem));
+  }
 }
 
 .toast {
@@ -2033,8 +2044,15 @@ body {
   .practice-bar-chart--year,
   .practice-bar-chart--all {
     overflow-x: hidden;
-    /* Extra end pad so the last “Dec '26” isn’t clipped to “Dec '2”. */
-    padding-inline: 0.1rem 1.35rem;
+    /* Room for a full “Dec '26” on the last tick in the default (unscrolled) view. */
+    padding-inline: 0.05rem 2.85rem;
+    box-sizing: border-box;
+  }
+
+  .practice-bar-chart--year .practice-bar-label,
+  .practice-bar-chart--all .practice-bar-label {
+    font-size: 0.55rem;
+    letter-spacing: -0.03em;
   }
 
   .practice-bar-chart--year .practice-bar-col:nth-child(even):not(:first-child):not(:last-child) .practice-bar-label,
@@ -2043,13 +2061,20 @@ body {
     user-select: none;
   }
 
+  .practice-bar-chart--year .practice-bar-col:last-child,
+  .practice-bar-chart--all .practice-bar-col:last-child {
+    position: relative;
+  }
+
   .practice-bar-chart--year .practice-bar-col:last-child .practice-bar-label,
   .practice-bar-chart--all .practice-bar-col:last-child .practice-bar-label {
     overflow: visible;
-    position: relative;
-    z-index: 1;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-70%);
+    z-index: 2;
     white-space: nowrap;
-    transform: translateX(-0.15rem);
+    min-width: max-content;
   }
 }
 
@@ -2078,16 +2103,8 @@ body {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding-bottom: 0.15rem;
-  /* Room so the last month name (“May”) isn’t clipped at the scroll edge. */
+  /* Room so a trailing month name isn’t clipped when scrolled to the end. */
   padding-right: 1.75rem;
-  /* Soft fade instead of hard-clipping a month to “Ma” mid-scroll. */
-  -webkit-mask-image: linear-gradient(
-    to right,
-    #000 0%,
-    #000 calc(100% - 14px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
 }
 
 .contrib-board {

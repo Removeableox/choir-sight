@@ -95,7 +95,7 @@ export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: Mic
   return (
     <div className="mic-cta" data-testid="mic-cta">
       <Mic size={28} className="mic-cta-icon" />
-      <p>Enable the mic for octave-strict pitch locks. Hold ±35¢ for ~0.5s.</p>
+      <p>Turn on the mic, then sing the written note in the right octave and hold it briefly to lock.</p>
       {ios && (
         <p className="mic-ios-note" data-testid="mic-ios-note">
           iPhone: tap Enable once to unlock audio. Unmute the Silent switch to hear hints and the

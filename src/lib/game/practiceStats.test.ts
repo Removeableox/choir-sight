@@ -16,7 +16,7 @@ import {
   heatLevel,
   rangeDateKeys,
 } from './practiceStats'
-import { formatPracticeDuration } from './practiceTime'
+import { formatPracticeAverage, formatPracticeDuration } from './practiceTime'
 
 describe('practice category attribution', () => {
   it('maps play modes to categories and leaves unknown as other', () => {
@@ -276,12 +276,18 @@ describe('practice bar aggregation', () => {
     expect(labels[firstWeekIdx]).toBe('Jan')
   })
 
-  it('formats whole minutes without trailing 00s', () => {
+  it('formats totals without seconds; averages keep unpadded seconds', () => {
     expect(formatPracticeDuration(37 * 60_000)).toBe('37m')
     expect(formatPracticeDuration(46 * 60_000)).toBe('46m')
     expect(formatPracticeDuration(5 * 3600_000 + 31 * 60_000)).toBe('5h 31m')
-    expect(formatPracticeDuration(90_000)).toBe('1m 30s')
+    expect(formatPracticeDuration(90_000)).toBe('1m')
+    expect(formatPracticeDuration(33 * 60_000 + 3_000)).toBe('33m')
     expect(formatPracticeDuration(0)).toBe('0m')
+    expect(formatPracticeDuration(3_000)).toBe('3s')
+    expect(formatPracticeAverage(11 * 60_000 + 1_000)).toBe('11m 1s')
+    expect(formatPracticeAverage(9 * 60_000 + 15_000)).toBe('9m 15s')
+    expect(formatPracticeAverage(10 * 60_000 + 4_000)).toBe('10m 4s')
+    expect(formatPracticeAverage(37 * 60_000)).toBe('37m')
   })
 
   it('All with long history buckets by month and preserves totals', () => {

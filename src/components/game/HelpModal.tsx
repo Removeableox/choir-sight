@@ -29,8 +29,8 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
               <section>
                 <h3>Scoring</h3>
                 <p>
-                  Lock a note within ±35¢ for ~0.5s. Faster clean locks earn more XP. Hints mark the
-                  card Assisted. Skipping scores zero.
+                  Sing the written note in the right octave and hold it briefly to lock. Faster clean
+                  locks earn more XP. Hints mark the card Assisted. Skipping scores zero.
                 </p>
               </section>
               <section>

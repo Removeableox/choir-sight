@@ -9,7 +9,7 @@ import {
   TrendingUp,
   Trophy,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   PRACTICE_CATEGORY_COLORS,
   PRACTICE_CATEGORY_LABELS,
@@ -17,6 +17,7 @@ import {
   calendarRangeHint,
   dateKeyWeekday,
   formatDayLabel,
+  formatPracticeAverage,
   formatPracticeDuration,
   heatmapMonthLabels,
   type PlayerProgress,
@@ -104,6 +105,34 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
   const monthLabels =
     range === 'year' || range === 'all' ? heatmapMonthLabels(stats.heatmapWeeks) : []
   const showMonthLabels = monthLabels.some(Boolean)
+  const contribWrapRef = useRef<HTMLDivElement | null>(null)
+
+  // Hide month labels that would hard-clip at the scrollport edge (e.g. “Ma”).
+  useEffect(() => {
+    const wrap = contribWrapRef.current
+    if (!wrap || !showMonthLabels) return
+
+    const sync = () => {
+      const wr = wrap.getBoundingClientRect()
+      const pad = 1
+      for (const span of wrap.querySelectorAll<HTMLElement>('.contrib-months span.has-month')) {
+        const r = span.getBoundingClientRect()
+        const fullyVisible = r.left >= wr.left - pad && r.right <= wr.right + pad
+        span.style.visibility = fullyVisible ? 'visible' : 'hidden'
+      }
+    }
+
+    sync()
+    wrap.addEventListener('scroll', sync, { passive: true })
+    window.addEventListener('resize', sync)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
+    ro?.observe(wrap)
+    return () => {
+      wrap.removeEventListener('scroll', sync)
+      window.removeEventListener('resize', sync)
+      ro?.disconnect()
+    }
+  }, [showMonthLabels, monthLabels, range])
 
   return (
     <div className="stats-shell" data-testid="stats-view">
@@ -175,7 +204,7 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
               <span className="stats-kpi-label">
                 <TrendingUp size={14} /> Avg day
               </span>
-              <strong>{formatPracticeDuration(stats.avgPerActiveDayMs)}</strong>
+              <strong>{formatPracticeAverage(stats.avgPerActiveDayMs)}</strong>
               <p>On days you practiced</p>
             </article>
             <article className="stats-kpi panel-game">
@@ -275,7 +304,7 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
                 </div>
               </div>
             ) : (
-              <div className={`contrib-wrap contrib-wrap--${range}`}>
+              <div className={`contrib-wrap contrib-wrap--${range}`} ref={contribWrapRef}>
                 <div className="contrib-board">
                   <div className="contrib-dows" aria-hidden>
                     {showMonthLabels ? <span className="contrib-dow-spacer" /> : null}
@@ -287,7 +316,7 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
                     {showMonthLabels ? (
                       <div className="contrib-months" aria-hidden>
                         {monthLabels.map((lab, wi) => (
-                          <span key={wi} className={lab ? 'has-month' : ''}>
+                          <span key={wi} className={lab ? 'has-month' : ''} data-month={lab || undefined}>
                             {lab || '\u00a0'}
                           </span>
                         ))}

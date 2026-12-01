@@ -42,6 +42,7 @@ export default function App() {
   const [goalJustReached, setGoalJustReached] = useState(false)
   const trophyQueue = useRef<string[]>([])
   const trophyShowing = useRef(false)
+  const trophyPauseRef = useRef(false)
   const keyModeRef = useRef<{ keyId: KeyId; mode: ModeId }>({
     keyId: 'C',
     mode: 'single',
@@ -54,6 +55,9 @@ export default function App() {
 
   const pumpTrophyQueue = useCallback(() => {
     if (trophyShowing.current) return
+    // Hold unlock feedback while Stats / results / modals are open so toasts
+    // never cover charts, Where time went, Reset, or sign-in fields.
+    if (trophyPauseRef.current) return
     const next = trophyQueue.current.shift()
     if (!next) return
     trophyShowing.current = true
@@ -272,6 +276,26 @@ export default function App() {
   }, [practice, game])
 
   const showOnboarding = !game.progress.onboardingComplete || onboardingReopen
+  const modalBlockingToasts =
+    showAuth ||
+    showTrophies ||
+    helpTab != null ||
+    game.settingsOpen ||
+    showOnboarding ||
+    game.view === 'stats' ||
+    game.view === 'results'
+
+  useEffect(() => {
+    trophyPauseRef.current = modalBlockingToasts
+    if (modalBlockingToasts) {
+      // Pull trophy toasts off Stats / modals / results so they can't cover UI.
+      setToasts((t) => t.filter((x) => x.tone !== 'trophy'))
+      trophyShowing.current = false
+    } else {
+      pumpTrophyQueue()
+    }
+  }, [modalBlockingToasts, pumpTrophyQueue])
+
   const part = VOICE_PARTS[practice.partId]
   const staffPitches =
     practice.mode === 'phrase' && practice.phrase.length > 0
@@ -298,7 +322,11 @@ export default function App() {
       practice.micPermission !== 'insecure')
 
   return (
-    <div className="game-shell min-h-screen" data-testid="game-shell">
+    <div
+      className="game-shell min-h-screen"
+      data-testid="game-shell"
+      data-toast-context={game.view === 'play' ? 'play' : game.view === 'stats' ? 'stats' : 'home'}
+    >
       <ToastStack toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
 
       {showOnboarding && (

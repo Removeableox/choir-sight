@@ -67,10 +67,10 @@ export function useGameController() {
 
   // Catch up trophies from persisted counters (e.g. after an update adds new ones)
   // and rewrite unlock dates onto the America/Toronto calendar when needed.
+  // Silent on mount — do not toast a backlog of unlocks when a save is loaded.
   useEffect(() => {
     setProgress((p) => {
       const { progress: withAch, unlocked } = evaluateAchievements(p)
-      if (unlocked.length) setLastUnlockedAchievements(unlocked)
       const datesChanged =
         JSON.stringify(p.achievementUnlockedAt) !==
         JSON.stringify(withAch.achievementUnlockedAt)
