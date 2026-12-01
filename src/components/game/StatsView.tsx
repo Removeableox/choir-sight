@@ -107,19 +107,31 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
   const showMonthLabels = monthLabels.some(Boolean)
   const contribWrapRef = useRef<HTMLDivElement | null>(null)
 
-  // Hide month labels that would hard-clip at the scrollport edge (e.g. “Ma”).
+  // Hide month labels and week columns that would hard-clip at the scrollport edge
+  // (e.g. “Ma”, or a half-visible green day square).
   useEffect(() => {
     const wrap = contribWrapRef.current
-    if (!wrap || !showMonthLabels) return
+    if (!wrap || range === 'week') return
 
     const sync = () => {
       const wr = wrap.getBoundingClientRect()
-      const pad = 1
-      for (const span of wrap.querySelectorAll<HTMLElement>('.contrib-months span.has-month')) {
-        const r = span.getBoundingClientRect()
-        const fullyVisible = r.left >= wr.left - pad && r.right <= wr.right + pad
-        span.style.visibility = fullyVisible ? 'visible' : 'hidden'
-      }
+      const pad = 0.5
+      const weeks = [...wrap.querySelectorAll<HTMLElement>('.contrib-week')]
+      const monthSpans = [...wrap.querySelectorAll<HTMLElement>('.contrib-months span')]
+      weeks.forEach((week, i) => {
+        const r = week.getBoundingClientRect()
+        const intersects = r.left < wr.right && r.right > wr.left
+        const fully = r.left >= wr.left - pad && r.right <= wr.right + pad
+        // Partial columns at either scroll edge stay invisible (still take scroll space).
+        week.style.visibility = !intersects || fully ? 'visible' : 'hidden'
+        const span = monthSpans[i]
+        if (span?.classList.contains('has-month')) {
+          const sr = span.getBoundingClientRect()
+          const labelFully = sr.left >= wr.left - pad && sr.right <= wr.right + pad
+          // Hide “Ma” / clipped month names even when their week column still fits.
+          span.style.visibility = !intersects || (fully && labelFully) ? 'visible' : 'hidden'
+        }
+      })
     }
 
     sync()
@@ -132,7 +144,7 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
       window.removeEventListener('resize', sync)
       ro?.disconnect()
     }
-  }, [showMonthLabels, monthLabels, range])
+  }, [showMonthLabels, monthLabels, range, stats.heatmapWeeks.length])
 
   return (
     <div className="stats-shell" data-testid="stats-view">

@@ -115,10 +115,10 @@ export function HomeView({
     const result = await shareApp()
     const msg =
       result === 'shared' ? 'Shared!' : result === 'copied' ? 'Link copied' : 'Could not share'
-    // Inline status under the gallery — avoid a second floating toast covering the home.
+    // One confirmation only: green line under the gallery — never a floating toast
+    // (that covered Free Practice / Weak Spots on phone).
     setShareMsg(msg)
-    if (result === 'failed') onToast?.(msg, 'error')
-    window.setTimeout(() => setShareMsg(null), 1800)
+    window.setTimeout(() => setShareMsg(null), 2200)
   }
 
   return (

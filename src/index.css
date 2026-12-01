@@ -1756,26 +1756,30 @@ body {
 }
 
 /*
- * Play: centered in the gap below the full HUD (rank + score/combo + nav icons).
- * Clears mic, Tonic/Hint/Phrase/Skip, score, combo, card progress, and toolbar.
+ * Play trophies: in-flow between HUD and the cream staff card. Pushes the staff
+ * down so HUD, key/mode, notes, mic, and Tonic/Hint/Skip all stay clear
+ * (there is no ~toast-sized gap for a fixed overlay).
  */
-.game-shell[data-toast-context='play'] .toast-stack,
-.game-shell:has([data-testid='play-view']) .toast-stack {
-  left: 50%;
+.toast-stack--play-slot {
+  position: relative;
+  left: auto;
   right: auto;
-  transform: translateX(-50%);
-  top: max(10.75rem, calc(env(safe-area-inset-top, 0px) + 10.1rem));
+  top: auto;
   bottom: auto;
-  width: min(22rem, calc(100vw - 1.5rem));
-  z-index: 20;
+  transform: none;
+  width: min(22rem, 100%);
+  margin: 0.15rem auto 0.35rem;
+  z-index: 2;
+  pointer-events: none;
 }
 
-@media (max-width: 520px) {
-  .game-shell[data-toast-context='play'] .toast-stack,
-  .game-shell:has([data-testid='play-view']) .toast-stack {
-    /* Phone HUD wraps taller (part pill + icon row). */
-    top: max(12.25rem, calc(env(safe-area-inset-top, 0px) + 11.5rem));
-  }
+.toast-stack--play-slot .toast {
+  pointer-events: auto;
+  padding: 0.4rem 0.65rem;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  gap: 0.4rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
 .toast {
@@ -2043,16 +2047,20 @@ body {
 @media (max-width: 799px) {
   .practice-bar-chart--year,
   .practice-bar-chart--all {
+    /* Equal columns; pad the end so “Dec '26” can sit under its own bar. */
     overflow-x: hidden;
-    /* Room for a full “Dec '26” on the last tick in the default (unscrolled) view. */
-    padding-inline: 0.05rem 2.85rem;
-    box-sizing: border-box;
+    padding-inline: 0 0.15rem;
+    gap: 0.15rem;
+    grid-auto-columns: unset;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
   }
 
   .practice-bar-chart--year .practice-bar-label,
   .practice-bar-chart--all .practice-bar-label {
-    font-size: 0.55rem;
-    letter-spacing: -0.03em;
+    font-size: 0.5rem;
+    letter-spacing: -0.045em;
+    overflow: visible;
+    max-width: none;
   }
 
   .practice-bar-chart--year .practice-bar-col:nth-child(even):not(:first-child):not(:last-child) .practice-bar-label,
@@ -2063,18 +2071,21 @@ body {
 
   .practice-bar-chart--year .practice-bar-col:last-child,
   .practice-bar-chart--all .practice-bar-col:last-child {
-    position: relative;
+    min-width: 0;
+    z-index: 1;
   }
 
   .practice-bar-chart--year .practice-bar-col:last-child .practice-bar-label,
   .practice-bar-chart--all .practice-bar-col:last-child .practice-bar-label {
-    overflow: visible;
-    position: absolute;
-    left: 50%;
-    transform: translateX(-70%);
-    z-index: 2;
+    position: static;
+    transform: none;
     white-space: nowrap;
-    min-width: max-content;
+    font-size: 0.48rem;
+    letter-spacing: -0.05em;
+    /* Keep the tick centered on this column’s bar, not drifting over November. */
+    justify-self: center;
+    width: max-content;
+    max-width: none;
   }
 }
 

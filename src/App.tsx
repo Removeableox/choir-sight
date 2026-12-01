@@ -321,13 +321,20 @@ export default function App() {
       practice.micPermission !== 'unsupported' &&
       practice.micPermission !== 'insecure')
 
+  const dismissToast = (id: string) => setToasts((t) => t.filter((x) => x.id !== id))
+  // Play trophies sit in-flow between HUD and the cream staff card so a fixed
+  // overlay can't cover HUD, controls, key/mode, or notes when the page scrolls.
+  const playTrophyToasts = game.view === 'play' ? toasts.filter((t) => t.tone === 'trophy') : []
+  const floatingToasts =
+    game.view === 'play' ? toasts.filter((t) => t.tone !== 'trophy') : toasts
+
   return (
     <div
       className="game-shell min-h-screen"
       data-testid="game-shell"
       data-toast-context={game.view === 'play' ? 'play' : game.view === 'stats' ? 'stats' : 'home'}
     >
-      <ToastStack toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+      <ToastStack toasts={floatingToasts} onDismiss={dismissToast} />
 
       {showOnboarding && (
         <Onboarding
@@ -410,6 +417,12 @@ export default function App() {
               </button>
             </div>
           )}
+
+          <ToastStack
+            className="toast-stack--play-slot"
+            toasts={playTrophyToasts}
+            onDismiss={dismissToast}
+          />
 
           <section className="staff-stage panel-sheet" data-testid="staff-panel">
             {game.xpPop && (

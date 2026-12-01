@@ -10,12 +10,15 @@ export interface ToastMessage {
 export function ToastStack({
   toasts,
   onDismiss,
+  className,
 }: {
   toasts: ToastMessage[]
   onDismiss: (id: string) => void
+  className?: string
 }) {
+  if (toasts.length === 0) return null
   return (
-    <div className="toast-stack" aria-live="polite">
+    <div className={['toast-stack', className].filter(Boolean).join(' ')} aria-live="polite">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={onDismiss} />
       ))}
