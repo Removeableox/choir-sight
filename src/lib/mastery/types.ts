@@ -42,11 +42,29 @@ export interface IntervalMasteryCell {
   mastery: number
 }
 
+/**
+ * Practice-time + daily-goal fields that ride along inside the existing
+ * `progress.mastery` JSONB column so they sync without a schema migration.
+ */
+export interface PracticeSyncBlob {
+  dailyGoalMinutes: number
+  practiceByDay: Record<string, number>
+  practiceMsAllTime: number
+  lastSessionPracticeMs: number
+  goalStreakNoticeSeen: boolean
+  bestCombo: number
+  partsPlayed: PartId[]
+  cleanRuns: number
+  octaveCleanRuns: number
+}
+
 export interface MasteryState {
   byPitch: Record<string, PitchMasteryCell>
   byKey: Record<string, KeyMasteryCell>
   byZone: Record<string, ZoneMasteryCell>
   byInterval: Record<string, IntervalMasteryCell>
+  /** Synced practice / goal blob (ignored by mastery math). */
+  practiceSync?: PracticeSyncBlob
 }
 
 export interface AttemptSample {

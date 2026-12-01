@@ -1,8 +1,62 @@
 import type { PlayerProgress } from '../game/types'
-import type { MasteryState } from '../mastery/types'
+import { DEFAULT_GOAL_MINUTES } from '../game/practiceTime'
+import type { MasteryState, PracticeSyncBlob } from '../mastery/types'
 import { emptyMastery } from '../mastery/engine'
 import type { QueuedAttempt } from '../sync/queue'
 import { getSupabase } from './client'
+
+function practiceSyncFromProgress(progress: PlayerProgress): PracticeSyncBlob {
+  return {
+    dailyGoalMinutes: progress.dailyGoalMinutes,
+    practiceByDay: progress.practiceByDay,
+    practiceMsAllTime: progress.practiceMsAllTime,
+    lastSessionPracticeMs: progress.lastSessionPracticeMs,
+    goalStreakNoticeSeen: progress.goalStreakNoticeSeen,
+    bestCombo: progress.bestCombo,
+    partsPlayed: progress.partsPlayed,
+    cleanRuns: progress.cleanRuns,
+    octaveCleanRuns: progress.octaveCleanRuns,
+  }
+}
+
+function applyPracticeSync(
+  progress: PlayerProgress,
+  mastery: MasteryState,
+): { progress: PlayerProgress; mastery: MasteryState } {
+  const sync = mastery.practiceSync
+  if (!sync) {
+    return {
+      progress,
+      mastery: {
+        byPitch: mastery.byPitch ?? {},
+        byKey: mastery.byKey ?? {},
+        byZone: mastery.byZone ?? {},
+        byInterval: mastery.byInterval ?? {},
+      },
+    }
+  }
+  const { practiceSync: _drop, ...rest } = mastery
+  return {
+    progress: {
+      ...progress,
+      dailyGoalMinutes: sync.dailyGoalMinutes || DEFAULT_GOAL_MINUTES,
+      practiceByDay: { ...(sync.practiceByDay ?? {}) },
+      practiceMsAllTime: sync.practiceMsAllTime ?? 0,
+      lastSessionPracticeMs: sync.lastSessionPracticeMs ?? 0,
+      goalStreakNoticeSeen: Boolean(sync.goalStreakNoticeSeen),
+      bestCombo: sync.bestCombo ?? progress.bestCombo ?? 0,
+      partsPlayed: sync.partsPlayed ?? progress.partsPlayed ?? [],
+      cleanRuns: sync.cleanRuns ?? progress.cleanRuns ?? 0,
+      octaveCleanRuns: sync.octaveCleanRuns ?? progress.octaveCleanRuns ?? 0,
+    },
+    mastery: {
+      byPitch: rest.byPitch ?? {},
+      byKey: rest.byKey ?? {},
+      byZone: rest.byZone ?? {},
+      byInterval: rest.byInterval ?? {},
+    },
+  }
+}
 
 export function progressToRow(userId: string, progress: PlayerProgress, mastery: MasteryState) {
   return {
@@ -31,7 +85,11 @@ export function progressToRow(userId: string, progress: PlayerProgress, mastery:
     onboarding_complete: progress.onboardingComplete,
     user_range_min_midi: progress.userRangeMinMidi,
     user_range_max_midi: progress.userRangeMaxMidi,
-    mastery,
+    // Practice time + goal ride inside mastery JSONB — no schema change needed.
+    mastery: {
+      ...mastery,
+      practiceSync: practiceSyncFromProgress(progress),
+    },
     updated_at: new Date().toISOString(),
   }
 }
@@ -40,37 +98,45 @@ export function rowToProgress(row: Record<string, unknown>): {
   progress: PlayerProgress
   mastery: MasteryState
 } {
-  return {
-    progress: {
-      xp: Number(row.xp ?? 0),
-      level: Number(row.level ?? 1),
-      rankId: String(row.rank_id ?? 'warmup'),
-      unlockedLevels: (row.unlocked_levels as number[]) ?? [1],
-      levelStars: (row.level_stars as PlayerProgress['levelStars']) ?? {},
-      achievements: (row.achievements as PlayerProgress['achievements']) ?? {},
-      achievementUnlockedAt:
-        (row.achievement_unlocked_at as PlayerProgress['achievementUnlockedAt']) ?? {},
-      achievementProgress:
-        (row.achievement_progress as PlayerProgress['achievementProgress']) ?? {},
-      dailyStreak: Number(row.daily_streak ?? 0),
-      lastDailyDate: (row.last_daily_date as string | null) ?? null,
-      todayBestScore: Number(row.today_best_score ?? 0),
-      todayBestStars: Number(row.today_best_stars ?? 0) as 0 | 1 | 2 | 3,
-      totalLocks: Number(row.total_locks ?? 0),
-      cleanLocks: Number(row.clean_locks ?? 0),
-      fastestLockMs: (row.fastest_lock_ms as number | null) ?? null,
-      distractorThreeStars: Boolean(row.distractor_three_stars),
-      phraseCompletes: Number(row.phrase_completes ?? 0),
-      keysPlayed: (row.keys_played as string[]) ?? [],
-      dailyCompletes: Number(row.daily_completes ?? 0),
-      unlockAll: Boolean(row.unlock_all),
-      preferredPart: (row.preferred_part as PlayerProgress['preferredPart']) ?? 'soprano',
-      onboardingComplete: Boolean(row.onboarding_complete),
-      userRangeMinMidi: (row.user_range_min_midi as number | null) ?? null,
-      userRangeMaxMidi: (row.user_range_max_midi as number | null) ?? null,
-    },
-    mastery: (row.mastery as MasteryState) ?? emptyMastery(),
+  const rawMastery = (row.mastery as MasteryState) ?? emptyMastery()
+  const baseProgress: PlayerProgress = {
+    xp: Number(row.xp ?? 0),
+    level: Number(row.level ?? 1),
+    rankId: String(row.rank_id ?? 'warmup'),
+    unlockedLevels: (row.unlocked_levels as number[]) ?? [1],
+    levelStars: (row.level_stars as PlayerProgress['levelStars']) ?? {},
+    achievements: (row.achievements as PlayerProgress['achievements']) ?? {},
+    achievementUnlockedAt:
+      (row.achievement_unlocked_at as PlayerProgress['achievementUnlockedAt']) ?? {},
+    achievementProgress:
+      (row.achievement_progress as PlayerProgress['achievementProgress']) ?? {},
+    dailyStreak: Number(row.daily_streak ?? 0),
+    lastDailyDate: (row.last_daily_date as string | null) ?? null,
+    todayBestScore: Number(row.today_best_score ?? 0),
+    todayBestStars: Number(row.today_best_stars ?? 0) as 0 | 1 | 2 | 3,
+    totalLocks: Number(row.total_locks ?? 0),
+    cleanLocks: Number(row.clean_locks ?? 0),
+    fastestLockMs: (row.fastest_lock_ms as number | null) ?? null,
+    distractorThreeStars: Boolean(row.distractor_three_stars),
+    phraseCompletes: Number(row.phrase_completes ?? 0),
+    keysPlayed: (row.keys_played as string[]) ?? [],
+    dailyCompletes: Number(row.daily_completes ?? 0),
+    unlockAll: Boolean(row.unlock_all),
+    preferredPart: (row.preferred_part as PlayerProgress['preferredPart']) ?? 'soprano',
+    onboardingComplete: Boolean(row.onboarding_complete),
+    userRangeMinMidi: (row.user_range_min_midi as number | null) ?? null,
+    userRangeMaxMidi: (row.user_range_max_midi as number | null) ?? null,
+    dailyGoalMinutes: DEFAULT_GOAL_MINUTES,
+    practiceByDay: {},
+    practiceMsAllTime: 0,
+    lastSessionPracticeMs: 0,
+    goalStreakNoticeSeen: false,
+    bestCombo: 0,
+    partsPlayed: [],
+    cleanRuns: 0,
+    octaveCleanRuns: 0,
   }
+  return applyPracticeSync(baseProgress, rawMastery)
 }
 
 export async function fetchCloudProgress(userId: string) {

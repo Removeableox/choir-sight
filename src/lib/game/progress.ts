@@ -1,5 +1,10 @@
 import type { PartId } from '../music/types'
 import { levelFromXp, rankFromXp } from './ranks'
+import {
+  DEFAULT_GOAL_MINUTES,
+  localDateKey,
+  reconcileGoalStreak,
+} from './practiceTime'
 import type { CardResult, PlayerProgress } from './types'
 
 export const STORAGE_KEY = 'choir-sight-progress-v1'
@@ -30,6 +35,15 @@ export function defaultProgress(preferredPart: PartId = 'soprano'): PlayerProgre
     onboardingComplete: false,
     userRangeMinMidi: null,
     userRangeMaxMidi: null,
+    dailyGoalMinutes: DEFAULT_GOAL_MINUTES,
+    practiceByDay: {},
+    practiceMsAllTime: 0,
+    lastSessionPracticeMs: 0,
+    goalStreakNoticeSeen: false,
+    bestCombo: 0,
+    partsPlayed: [],
+    cleanRuns: 0,
+    octaveCleanRuns: 0,
   }
 }
 
@@ -38,8 +52,9 @@ export function loadProgress(): PlayerProgress {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return defaultProgress()
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>
-    return {
-      ...defaultProgress(),
+    const base = defaultProgress()
+    const merged: PlayerProgress = {
+      ...base,
       ...parsed,
       achievements: { ...(parsed.achievements ?? {}) },
       achievementUnlockedAt: { ...(parsed.achievementUnlockedAt ?? {}) },
@@ -47,6 +62,23 @@ export function loadProgress(): PlayerProgress {
       unlockedLevels: parsed.unlockedLevels?.length ? parsed.unlockedLevels : [1],
       levelStars: { ...(parsed.levelStars ?? {}) },
       keysPlayed: [...(parsed.keysPlayed ?? [])],
+      practiceByDay: { ...(parsed.practiceByDay ?? {}) },
+      partsPlayed: [...(parsed.partsPlayed ?? [])],
+      dailyGoalMinutes:
+        typeof parsed.dailyGoalMinutes === 'number' && parsed.dailyGoalMinutes > 0
+          ? parsed.dailyGoalMinutes
+          : DEFAULT_GOAL_MINUTES,
+      practiceMsAllTime:
+        typeof parsed.practiceMsAllTime === 'number' ? parsed.practiceMsAllTime : 0,
+      lastSessionPracticeMs:
+        typeof parsed.lastSessionPracticeMs === 'number'
+          ? parsed.lastSessionPracticeMs
+          : 0,
+      goalStreakNoticeSeen: Boolean(parsed.goalStreakNoticeSeen),
+      bestCombo: typeof parsed.bestCombo === 'number' ? parsed.bestCombo : 0,
+      cleanRuns: typeof parsed.cleanRuns === 'number' ? parsed.cleanRuns : 0,
+      octaveCleanRuns:
+        typeof parsed.octaveCleanRuns === 'number' ? parsed.octaveCleanRuns : 0,
       // Pre-Round-9 saves omit this flag — don't force welcome again.
       onboardingComplete:
         typeof parsed.onboardingComplete === 'boolean' ? parsed.onboardingComplete : true,
@@ -55,6 +87,13 @@ export function loadProgress(): PlayerProgress {
       userRangeMaxMidi:
         typeof parsed.userRangeMaxMidi === 'number' ? parsed.userRangeMaxMidi : null,
     }
+    const today = localDateKey()
+    merged.dailyStreak = reconcileGoalStreak(
+      merged.dailyStreak,
+      merged.lastDailyDate,
+      today,
+    )
+    return merged
   } catch {
     return defaultProgress()
   }
@@ -100,6 +139,11 @@ export function trackKeyPlayed(progress: PlayerProgress, keyId: string): PlayerP
   return { ...progress, keysPlayed: [...progress.keysPlayed, keyId] }
 }
 
+export function trackPartPlayed(progress: PlayerProgress, part: PartId): PlayerProgress {
+  if (progress.partsPlayed.includes(part)) return progress
+  return { ...progress, partsPlayed: [...progress.partsPlayed, part] }
+}
+
 /** Fold a finished run's card results into lifetime lock counters (for demos / catch-up). */
 export function ingestCardResults(
   progress: PlayerProgress,
@@ -119,6 +163,7 @@ export function ingestCardResults(
           : next.fastestLockMs === null
             ? r.lockMs
             : Math.min(next.fastestLockMs, r.lockMs),
+      bestCombo: Math.max(next.bestCombo, r.comboAfter),
     }
   }
   return next

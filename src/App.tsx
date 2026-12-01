@@ -22,12 +22,13 @@ import { StatsView } from './components/game/StatsView'
 import { ToastStack, type ToastMessage } from './components/ui/Toast'
 import { useGameController } from './hooks/useGameController'
 import { usePracticeSession } from './hooks/usePracticeSession'
+import { usePracticeTimer } from './hooks/usePracticeTimer'
 import { useAuth } from './lib/auth/AuthContext'
 import { consumeAuthRedirectError } from './lib/auth/authRedirectErrors'
 import { recordAttempt, weakSpotDrillMidis } from './lib/mastery/engine'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
 import type { KeyId, ModeId, PartId } from './lib/music/types'
-import { getLevel } from './lib/game'
+import { achievementById, getLevel } from './lib/game'
 
 export default function App() {
   const game = useGameController()
@@ -38,6 +39,9 @@ export default function App() {
   const [onboardingReopen, setOnboardingReopen] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
+  const [goalJustReached, setGoalJustReached] = useState(false)
+  const trophyQueue = useRef<string[]>([])
+  const trophyShowing = useRef(false)
   const keyModeRef = useRef<{ keyId: KeyId; mode: ModeId }>({
     keyId: 'C',
     mode: 'single',
@@ -47,6 +51,54 @@ export default function App() {
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
     setToasts((t) => [...t, { id: `${Date.now()}-${Math.random()}`, text, tone }])
   }, [])
+
+  const pumpTrophyQueue = useCallback(() => {
+    if (trophyShowing.current) return
+    const next = trophyQueue.current.shift()
+    if (!next) return
+    trophyShowing.current = true
+    const def = achievementById(next)
+    const title = def?.title ?? 'Trophy'
+    const flavour = def?.flavour ? ` — ${def.flavour}` : ''
+    const id = `trophy-${next}-${Date.now()}`
+    setToasts((t) => [...t, { id, text: `Trophy unlocked: ${title}${flavour}`, tone: 'trophy' }])
+    window.setTimeout(() => {
+      setToasts((t) => t.filter((x) => x.id !== id))
+      trophyShowing.current = false
+      pumpTrophyQueue()
+    }, 3200)
+  }, [])
+
+  const enqueueTrophies = useCallback(
+    (ids: string[]) => {
+      if (!ids.length) return
+      for (const id of ids) {
+        if (!trophyQueue.current.includes(id)) trophyQueue.current.push(id)
+      }
+      pumpTrophyQueue()
+    },
+    [pumpTrophyQueue],
+  )
+
+  usePracticeTimer({
+    active: game.view === 'play' && !!game.run,
+    progress: game.progress,
+    setProgress: game.setProgress,
+    mastery: auth.mastery,
+    onGoalReached: () => {
+      setGoalJustReached(true)
+      pushToast('Daily goal reached — streak safe for today', 'success')
+      window.setTimeout(() => setGoalJustReached(false), 8000)
+    },
+    onUnlocked: enqueueTrophies,
+  })
+
+  useEffect(() => {
+    if (game.lastUnlockedAchievements.length) {
+      enqueueTrophies(game.lastUnlockedAchievements)
+      game.clearLastUnlocked()
+    }
+  }, [game.lastUnlockedAchievements, enqueueTrophies, game])
 
   // OAuth / magic-link errors come back on the Pages URL — never leave users on raw JSON.
   useEffect(() => {
@@ -86,6 +138,13 @@ export default function App() {
   })
 
   keyModeRef.current = { keyId: practice.keyId, mode: practice.mode }
+
+  useEffect(() => {
+    if (game.view === 'play' && game.run) {
+      game.notePartPlayed(practice.partId)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.view, game.run?.mode, practice.partId])
 
   useEffect(() => {
     auth.setProgressBridge({
@@ -208,6 +267,7 @@ export default function App() {
     const next = PART_ORDER[(idx + 1) % PART_ORDER.length] as PartId
     practice.setPartId(next)
     game.setPreferredPart(next)
+    game.notePartPlayed(next)
   }, [practice, game])
 
   const showOnboarding = !game.progress.onboardingComplete || onboardingReopen
@@ -260,6 +320,7 @@ export default function App() {
             progress={game.progress}
             levels={game.levels}
             isUnlocked={game.isUnlocked}
+            mastery={auth.mastery}
             onStartLevel={startLevel}
             onDaily={startDaily}
             onFree={startFree}
@@ -272,6 +333,9 @@ export default function App() {
             onToggleUnlockAll={game.toggleUnlockAll}
             onSignIn={() => setShowAuth(true)}
             onToast={pushToast}
+            onSetDailyGoal={game.setDailyGoalMinutes}
+            onDismissGoalNotice={game.dismissGoalStreakNotice}
+            goalJustReached={goalJustReached}
           />
         </div>
       )}

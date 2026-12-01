@@ -16,7 +16,7 @@ import {
   scoreCard,
   summarizeRun,
   trackKeyPlayed,
-  updateDailyStreak,
+  trackPartPlayed,
   utcDateKey,
   xpProgressInLevel,
   type LevelConfig,
@@ -65,6 +65,19 @@ export function useGameController() {
     saveProgress(progress)
   }, [progress])
 
+  // Catch up trophies from persisted counters (e.g. after an update adds new ones).
+  useEffect(() => {
+    setProgress((p) => {
+      const { progress: withAch, unlocked } = evaluateAchievements(p)
+      if (!unlocked.length) return p
+      setLastUnlockedAchievements(unlocked)
+      saveProgress(withAch)
+      return withAch
+    })
+    // once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const rank = useMemo(() => rankFromXp(progress.xp), [progress.xp])
   const xpBar = useMemo(() => xpProgressInLevel(progress.xp), [progress.xp])
 
@@ -75,6 +88,35 @@ export function useGameController() {
       return next
     })
   }, [])
+
+  const setDailyGoalMinutes = useCallback(
+    (minutes: number) => {
+      const clamped = Math.max(1, Math.min(180, Math.round(minutes)))
+      persist((p) => ({ ...p, dailyGoalMinutes: clamped }))
+    },
+    [persist],
+  )
+
+  const dismissGoalStreakNotice = useCallback(() => {
+    persist((p) => ({ ...p, goalStreakNoticeSeen: true }))
+  }, [persist])
+
+  const clearLastUnlocked = useCallback(() => {
+    setLastUnlockedAchievements([])
+  }, [])
+
+  const notePartPlayed = useCallback(
+    (part: PartId) => {
+      persist((p) => {
+        const tracked = trackPartPlayed(p, part)
+        if (tracked === p) return p
+        const { progress: withAch, unlocked } = evaluateAchievements(tracked)
+        if (unlocked.length) setLastUnlockedAchievements(unlocked)
+        return withAch
+      })
+    },
+    [persist],
+  )
 
   const startCampaign = useCallback(
     (levelId: number) => {
@@ -183,17 +225,9 @@ export function useGameController() {
         }
 
         if (finished.mode === 'daily') {
-          const today = utcDateKey()
-          const streak = updateDailyStreak(
-            next.lastDailyDate,
-            today,
-            next.dailyStreak,
-          )
           const stars = summarizeRun(finished, next.xp).stars
           next = {
             ...next,
-            dailyStreak: streak,
-            lastDailyDate: today,
             dailyCompletes: next.dailyCompletes + 1,
             todayBestScore: Math.max(next.todayBestScore, finished.score),
             todayBestStars: Math.max(next.todayBestStars, stars) as 0 | 1 | 2 | 3,
@@ -202,6 +236,22 @@ export function useGameController() {
         }
 
         const summaryOut = summarizeRun(finished, next.xp)
+        const lockedCards = finished.results.filter((r) => r.outcome !== 'skipped')
+        const hadSkip = finished.results.some((r) => r.outcome === 'skipped')
+        const hadOctave = finished.results.some((r) => r.octaveSlip)
+        if (lockedCards.length > 0 && finished.mode !== 'free') {
+          if (!hadSkip && !hadOctave) {
+            next = { ...next, cleanRuns: (next.cleanRuns ?? 0) + 1 }
+          }
+          if (!hadOctave) {
+            next = { ...next, octaveCleanRuns: (next.octaveCleanRuns ?? 0) + 1 }
+          }
+        }
+        next = {
+          ...next,
+          bestCombo: Math.max(next.bestCombo ?? 0, finished.bestCombo),
+        }
+
         const { progress: withAch, unlocked } = evaluateAchievements(next, {
           runSummary: summaryOut,
           levelHadDistractor: level?.distractor ?? finished.mode === 'daily',
@@ -519,6 +569,7 @@ export function useGameController() {
     settingsOpen,
     setSettingsOpen,
     lastUnlockedAchievements,
+    clearLastUnlocked,
     dailySeed,
     dailyCards,
     levels: CAMPAIGN_LEVELS,
@@ -535,6 +586,11 @@ export function useGameController() {
     reopenOnboarding,
     toggleUnlockAll,
     resetProgress,
+    setDailyGoalMinutes,
+    dismissGoalStreakNotice,
+    notePartPlayed,
+    persist,
+    setProgress: persist,
     goHome,
     campaignConfigForCard,
     dailyConfigForCard,

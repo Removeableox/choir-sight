@@ -1,29 +1,46 @@
+import { useMemo, useState, type ReactNode } from 'react'
 import {
+  BarChart3,
   Calendar,
+  ChevronRight,
   Crosshair,
   Flame,
   HelpCircle,
   Info,
   Lock,
   Map,
+  Mic,
   Play,
   Settings,
   Share2,
-  Star,
+  Target,
+  Trophy,
   Unlock,
-  BarChart3,
 } from 'lucide-react'
-import { useState } from 'react'
-import type { LevelConfig, PlayerProgress } from '../../lib/game'
-import { rankFromXp, utcDateKey, xpProgressInLevel } from '../../lib/game'
-import { shareApp } from '../../lib/share/shareApp'
+import {
+  ACHIEVEMENTS,
+  formatPracticeDuration,
+  formatPracticeMinutes,
+  localDateKey,
+  rankFromXp,
+  sumPracticeMs,
+  todayGoalProgress,
+  weekDateKeys,
+  xpProgressInLevel,
+  type LevelConfig,
+  type PlayerProgress,
+} from '../../lib/game'
+import { topWeakSpots } from '../../lib/mastery/engine'
+import type { MasteryState } from '../../lib/mastery/types'
 import { VOICE_PARTS } from '../../lib/music/parts'
+import { shareApp } from '../../lib/share/shareApp'
 import { ProfileChip } from './ProfileChip'
 
 interface HomeViewProps {
   progress: PlayerProgress
   levels: LevelConfig[]
   isUnlocked: (id: number) => boolean
+  mastery?: MasteryState
   onStartLevel: (id: number) => void
   onDaily: () => void
   onFree: () => void
@@ -36,12 +53,18 @@ interface HomeViewProps {
   onToggleUnlockAll: () => void
   onSignIn?: () => void
   onToast?: (text: string, tone?: 'info' | 'error' | 'success') => void
+  onSetDailyGoal: (minutes: number) => void
+  onDismissGoalNotice: () => void
+  goalJustReached?: boolean
 }
+
+const GOAL_PRESETS = [5, 10, 15, 20]
 
 export function HomeView({
   progress,
   levels,
   isUnlocked,
+  mastery,
   onStartLevel,
   onDaily,
   onFree,
@@ -54,18 +77,61 @@ export function HomeView({
   onToggleUnlockAll,
   onSignIn,
   onToast,
+  onSetDailyGoal,
+  onDismissGoalNotice,
+  goalJustReached,
 }: HomeViewProps) {
   const rank = rankFromXp(progress.xp)
   const xp = xpProgressInLevel(progress.xp)
-  const today = utcDateKey()
-  const dailyNum = Number(today.replace(/-/g, '').slice(-4))
-  const [shareMsg, setShareMsg] = useState<string | null>(null)
+  const today = localDateKey()
+  const goal = todayGoalProgress(progress.practiceByDay, progress.dailyGoalMinutes, today)
+  const weekMs = sumPracticeMs(progress.practiceByDay, weekDateKeys(today))
+  const todayMs = goal.todayMs
   const part = VOICE_PARTS[progress.preferredPart]
+  const [goalEditor, setGoalEditor] = useState(false)
+  const [customGoal, setCustomGoal] = useState(String(progress.dailyGoalMinutes))
+  const [shareMsg, setShareMsg] = useState<string | null>(null)
+
+  const unlockedCount = useMemo(
+    () => ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length,
+    [progress.achievements],
+  )
+  const nextTrophy = useMemo(
+    () => ACHIEVEMENTS.find((a) => !progress.achievements[a.id]) ?? null,
+    [progress.achievements],
+  )
+  const weakSpots = useMemo(
+    () => (mastery ? topWeakSpots(mastery, 3).filter((w) => w.part === progress.preferredPart) : []),
+    [mastery, progress.preferredPart],
+  )
+  const starsEarned = useMemo(() => {
+    let total = 0
+    for (const s of Object.values(progress.levelStars)) total += s
+    return total
+  }, [progress.levelStars])
+  const levelsCleared = useMemo(
+    () => Object.values(progress.levelStars).filter((s) => s >= 1).length,
+    [progress.levelStars],
+  )
 
   const onShare = async () => {
     const result = await shareApp()
-    setShareMsg(result === 'shared' ? 'Shared!' : result === 'copied' ? 'Link copied' : 'Could not share')
+    const msg =
+      result === 'shared' ? 'Shared!' : result === 'copied' ? 'Link copied' : 'Could not share'
+    setShareMsg(msg)
+    onToast?.(msg, result === 'failed' ? 'error' : 'success')
     window.setTimeout(() => setShareMsg(null), 1800)
+  }
+
+  const saveCustomGoal = () => {
+    const n = Number(customGoal)
+    if (!Number.isFinite(n) || n < 1) {
+      onToast?.('Pick a goal of at least 1 minute', 'error')
+      return
+    }
+    onSetDailyGoal(n)
+    setGoalEditor(false)
+    onToast?.(`Daily goal set to ${Math.round(n)} min`, 'success')
   }
 
   return (
@@ -73,12 +139,13 @@ export function HomeView({
       <div className="home-top-row">
         {onSignIn && onToast && <ProfileChip onSignIn={onSignIn} onToast={onToast} />}
       </div>
+
       <header className="home-hero panel-game">
         <div>
-          <p className="eyebrow">Choir Sight · Season Dive</p>
+          <p className="eyebrow">Choir Sight</p>
           <h1 className="home-title">Hold Your Part</h1>
           <p className="home-sub">
-            Sight-read, lock the pitch, survive the choir — daily runs, combos, and section pride.
+            Sight-read, lock the pitch, build your streak — practice time that actually counts.
           </p>
           <p className="home-part" data-testid="home-preferred-part">
             Singing as <strong>{part.label}</strong>
@@ -97,17 +164,201 @@ export function HomeView({
         </div>
       </header>
 
+      <section
+        className={`hub-goal panel-game ${goal.reached || goalJustReached ? 'goal-met' : ''}`}
+        data-testid="daily-goal-card"
+        aria-label="Daily practice goal"
+      >
+        <div className="hub-goal-head">
+          <div className="hub-goal-title">
+            <Flame size={22} className="hub-flame" aria-hidden />
+            <div>
+              <h2 data-testid="streak-label">
+                {progress.dailyStreak > 0
+                  ? `${progress.dailyStreak}-day streak`
+                  : 'Start your streak'}
+              </h2>
+              <p>
+                {goal.reached
+                  ? 'Today’s goal reached — streak safe'
+                  : `${formatPracticeMinutes(todayMs)} of ${progress.dailyGoalMinutes} min today`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn-game btn-slim"
+            data-testid="edit-daily-goal"
+            onClick={() => {
+              setCustomGoal(String(progress.dailyGoalMinutes))
+              setGoalEditor((v) => !v)
+            }}
+          >
+            <Target size={16} />
+            Goal
+          </button>
+        </div>
+        <div
+          className="goal-track"
+          role="progressbar"
+          aria-valuenow={Math.round(goal.ratio * 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Today’s practice toward daily goal"
+        >
+          <div className="goal-fill" style={{ width: `${Math.round(goal.ratio * 100)}%` }} />
+        </div>
+        {(goal.reached || goalJustReached) && (
+          <p className="goal-celebrate" data-testid="goal-reached-banner">
+            Goal reached — come back tomorrow to keep the streak
+          </p>
+        )}
+        {goalEditor && (
+          <div className="goal-editor" data-testid="daily-goal-settings">
+            <p className="goal-editor-label">Daily practice goal</p>
+            <div className="goal-presets">
+              {GOAL_PRESETS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`btn-game btn-slim ${progress.dailyGoalMinutes === m ? 'primary' : ''}`}
+                  data-testid={`goal-preset-${m}`}
+                  onClick={() => {
+                    onSetDailyGoal(m)
+                    setCustomGoal(String(m))
+                    onToast?.(`Daily goal set to ${m} min`, 'success')
+                  }}
+                >
+                  {m} min
+                </button>
+              ))}
+            </div>
+            <label className="goal-custom">
+              <span>Custom (minutes)</span>
+              <div className="goal-custom-row">
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={customGoal}
+                  onChange={(e) => setCustomGoal(e.target.value)}
+                  data-testid="goal-custom-input"
+                  aria-label="Custom daily goal in minutes"
+                />
+                <button type="button" className="btn-game primary btn-slim" onClick={saveCustomGoal}>
+                  Save
+                </button>
+              </div>
+            </label>
+            <p className="settings-hint">
+              Changing your goal mid-day keeps today’s practice. If you’ve already hit today’s goal,
+              your streak stays.
+            </p>
+          </div>
+        )}
+        {!progress.goalStreakNoticeSeen && progress.dailyStreak > 0 && (
+          <div className="goal-migrate-note" data-testid="goal-streak-notice" role="status">
+            <p>
+              Your {progress.dailyStreak}-day streak carried over. From now on, streaks count days
+              you hit your practice-time goal — not just finishing a Daily Run.
+            </p>
+            <button type="button" className="btn-game btn-slim" onClick={onDismissGoalNotice}>
+              Got it
+            </button>
+          </div>
+        )}
+      </section>
+
+      <div className="hub-rows" data-testid="hub-rows">
+        <HubRow
+          testId="hub-free"
+          legacyTestId="free-practice"
+          icon={<Mic size={22} />}
+          title="Free Practice"
+          blurb="Open mic, any key — warm up your ear"
+          stats={[
+            { label: 'Today', value: formatPracticeDuration(todayMs) },
+            { label: 'This week', value: formatPracticeDuration(weekMs) },
+            { label: 'All time', value: formatPracticeDuration(progress.practiceMsAllTime) },
+          ]}
+          cta="Practice"
+          onOpen={onFree}
+        />
+        {onWeakSpots && (
+          <HubRow
+            testId="hub-weak"
+            legacyTestId="weak-spots"
+            icon={<Crosshair size={22} />}
+            title="Weak Spots"
+            blurb={
+              weakSpots.length
+                ? 'Drill the notes that still trip you up'
+                : 'Build a few locks — we’ll find your soft spots'
+            }
+            stats={
+              weakSpots.length
+                ? weakSpots.slice(0, 2).map((w) => ({
+                    label: w.headline,
+                    value: w.traits || 'Needs work',
+                  }))
+                : [{ label: 'Spots', value: 'None yet' }]
+            }
+            cta="Drill"
+            onOpen={onWeakSpots}
+          />
+        )}
+        {onStats && (
+          <HubRow
+            testId="hub-stats"
+            legacyTestId="open-stats"
+            icon={<BarChart3 size={22} />}
+            title="Stats"
+            blurb="Locks, mastery, and how your ear is growing"
+            stats={[
+              { label: 'Locks', value: String(progress.totalLocks) },
+              { label: 'Clean', value: String(progress.cleanLocks) },
+              {
+                label: 'Session',
+                value: formatPracticeDuration(progress.lastSessionPracticeMs),
+              },
+            ]}
+            cta="Open"
+            onOpen={onStats}
+          />
+        )}
+        <HubRow
+          testId="hub-trophies"
+          legacyTestId="open-trophies"
+          icon={<Trophy size={22} />}
+          title="Trophies"
+          blurb={
+            nextTrophy ? `Next up: ${nextTrophy.title}` : 'Collection complete — legend status'
+          }
+          stats={[
+            { label: 'Earned', value: `${unlockedCount}/${ACHIEVEMENTS.length}` },
+            {
+              label: 'Progress',
+              value: nextTrophy
+                ? `${progress.achievementProgress[nextTrophy.id] ?? 0}/${nextTrophy.target}`
+                : 'Done',
+            },
+          ]}
+          cta="Collection"
+          onOpen={onTrophies}
+        />
+      </div>
+
       <section className="daily-feature panel-game" data-testid="daily-feature">
         <div className="daily-feature-main">
           <p className="eyebrow">
-            <Calendar size={14} /> Daily Run #{dailyNum}
+            <Calendar size={14} /> Daily Run
           </p>
           <h2>7-Card Gauntlet</h2>
           <p className="daily-date">{today} · same seed for everyone today</p>
           <div className="daily-meta">
             <span className="pill-fire">
               <Flame size={14} />{' '}
-              {progress.dailyStreak > 0 ? `${progress.dailyStreak}d streak` : 'Start a streak'}
+              {progress.dailyStreak > 0 ? `${progress.dailyStreak}d streak` : 'Hit today’s goal'}
             </span>
             <span className="daily-best">
               Best today: {progress.todayBestScore > 0 ? `${progress.todayBestScore} pts` : '—'}
@@ -115,58 +366,24 @@ export function HomeView({
             </span>
           </div>
         </div>
-        <button type="button" className="btn-game primary daily-start" onClick={onDaily} data-testid="daily-run">
+        <button
+          type="button"
+          className="btn-game primary daily-start"
+          onClick={onDaily}
+          data-testid="daily-run"
+        >
           <Play size={18} /> Start Daily
         </button>
       </section>
 
-      <section className="home-actions">
-        <button type="button" className="btn-game" onClick={onFree} data-testid="free-practice">
-          <Play size={18} /> Free Practice
-        </button>
-        {onWeakSpots && (
-          <button type="button" className="btn-game" onClick={onWeakSpots} data-testid="weak-spots">
-            <Crosshair size={18} /> Weak Spots
-          </button>
-        )}
-        {onStats && (
-          <button type="button" className="btn-game" onClick={onStats} data-testid="open-stats">
-            <BarChart3 size={18} /> Stats
-          </button>
-        )}
-        <button type="button" className="btn-game" onClick={onTrophies} data-testid="open-trophies">
-          <Star size={18} /> Trophies
-        </button>
-        <button type="button" className="btn-game" onClick={() => void onShare()} data-testid="share-app">
-          <Share2 size={18} /> Share app
-        </button>
-        {onHelp && (
-          <button type="button" className="btn-game" onClick={onHelp} data-testid="open-help">
-            <HelpCircle size={18} /> Help
-          </button>
-        )}
-        {onAbout && (
-          <button type="button" className="btn-game" onClick={onAbout} data-testid="open-about">
-            <Info size={18} /> About
-          </button>
-        )}
-        {onSettings && (
-          <button type="button" className="btn-game" onClick={onSettings} data-testid="open-settings-home">
-            <Settings size={18} /> Settings
-          </button>
-        )}
-      </section>
-      {shareMsg && (
-        <p className="share-toast" role="status" data-testid="share-toast">
-          {shareMsg}
-        </p>
-      )}
-
       <section className="panel-game level-map" data-testid="level-map">
         <div className="level-map-head">
           <h2>
-            <Map size={18} /> Campaign Levels
+            <Map size={18} /> Campaign
           </h2>
+          <p className="campaign-meta">
+            {levelsCleared}/10 cleared · {starsEarned}★
+          </p>
           <button
             type="button"
             className="linkish"
@@ -198,32 +415,106 @@ export function HomeView({
                 onClick={() => onStartLevel(level.id)}
                 data-testid={`level-${level.id}`}
                 data-unlocked={unlocked ? '1' : '0'}
-                data-stars={stars}
+                aria-label={`Level ${level.id}${unlocked ? '' : ' locked'}`}
               >
-                <div className="level-top">
-                  <span className="level-num">{level.id}</span>
-                  {!unlocked && <Lock size={14} data-testid={`level-${level.id}-lock`} />}
-                  {unlocked && (
-                    <span className="star-row" data-testid={`level-${level.id}-stars`}>
-                      {Array.from({ length: 3 }, (_, i) => (
-                        <Star
-                          key={i}
-                          size={12}
-                          className={i < stars ? 'star-on' : 'star-off'}
-                          fill={i < stars ? 'currentColor' : 'none'}
-                        />
-                      ))}
-                    </span>
-                  )}
-                </div>
-                <strong>{level.title}</strong>
-                <p>{level.blurb}</p>
-                <span className="diff-pill">Diff {level.difficulty}/5</span>
+                <span className="level-id">{level.id}</span>
+                <span className="level-stars" aria-label={`${stars} stars`}>
+                  {'★'.repeat(stars)}
+                  {'☆'.repeat(3 - stars)}
+                </span>
               </button>
             )
           })}
         </div>
       </section>
+
+      <nav className="home-utility" aria-label="More">
+        <button
+          type="button"
+          className="btn-game"
+          onClick={() => void onShare()}
+          data-testid="share-app"
+        >
+          <Share2 size={16} /> Share app
+        </button>
+        {onHelp && (
+          <button type="button" className="btn-game" onClick={onHelp} data-testid="open-help">
+            <HelpCircle size={16} /> Help
+          </button>
+        )}
+        {onAbout && (
+          <button type="button" className="btn-game" onClick={onAbout} data-testid="open-about">
+            <Info size={16} /> About
+          </button>
+        )}
+        {onSettings && (
+          <button
+            type="button"
+            className="btn-game"
+            onClick={onSettings}
+            data-testid="open-settings-home"
+          >
+            <Settings size={16} /> Settings
+          </button>
+        )}
+      </nav>
+      {shareMsg && (
+        <p className="share-toast" role="status" data-testid="share-toast">
+          {shareMsg}
+        </p>
+      )}
     </div>
+  )
+}
+
+function HubRow({
+  testId,
+  legacyTestId,
+  icon,
+  title,
+  blurb,
+  stats,
+  cta,
+  onOpen,
+}: {
+  testId: string
+  legacyTestId: string
+  icon: ReactNode
+  title: string
+  blurb: string
+  stats: { label: string; value: string }[]
+  cta: string
+  onOpen: () => void
+}) {
+  return (
+    <article className="hub-row panel-game" data-testid={testId}>
+      <div className="hub-row-main">
+        <div className="hub-row-icon" aria-hidden>
+          {icon}
+        </div>
+        <div className="hub-row-copy">
+          <h3>{title}</h3>
+          <p>{blurb}</p>
+          <ul className="hub-stats">
+            {stats.map((s) => (
+              <li key={s.label}>
+                <span className="hub-stat-label">{s.label}</span>
+                <strong>{s.value}</strong>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <button
+        type="button"
+        className="btn-game primary hub-cta"
+        onClick={onOpen}
+        data-testid={legacyTestId}
+        aria-label={`${cta} — ${title}`}
+      >
+        {cta}
+        <ChevronRight size={16} />
+      </button>
+    </article>
   )
 }

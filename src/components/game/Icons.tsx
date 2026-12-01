@@ -31,6 +31,8 @@ export const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
   crown: Crown,
   flame: Flame,
   star: Star,
+  map: Map,
+  mic: Mic,
 }
 
 export {

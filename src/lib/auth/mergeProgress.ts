@@ -1,11 +1,24 @@
 import type { PlayerProgress } from '../game/types'
 import { levelFromXp, rankFromXp } from '../game/ranks'
+import { DEFAULT_GOAL_MINUTES } from '../game/practiceTime'
 import type { MasteryState } from '../mastery/types'
 import { emptyMastery, mergeMastery } from '../mastery/engine'
+import type { PartId } from '../music/types'
 
 export interface ProgressBundle {
   progress: PlayerProgress
   mastery: MasteryState
+}
+
+function mergePracticeByDay(
+  a: Record<string, number>,
+  b: Record<string, number>,
+): Record<string, number> {
+  const out = { ...a }
+  for (const [k, v] of Object.entries(b)) {
+    out[k] = Math.max(out[k] ?? 0, v)
+  }
+  return out
 }
 
 /**
@@ -16,6 +29,7 @@ export interface ProgressBundle {
  * - longest daily streak
  * - union of unlocked levels and keys played
  * - mastery cells merged by attempt counts
+ * - practice time: max per day + max all-time
  */
 export function mergeGuestIntoAccount(
   guest: ProgressBundle,
@@ -54,6 +68,9 @@ export function mergeGuestIntoAccount(
   ].sort((x, y) => x - y)
 
   const keysPlayed = [...new Set([...a.keysPlayed, ...g.keysPlayed])]
+  const partsPlayed = [
+    ...new Set([...(a.partsPlayed ?? []), ...(g.partsPlayed ?? [])]),
+  ] as PartId[]
 
   const dailyStreak = Math.max(g.dailyStreak, a.dailyStreak)
   const lastDailyDate =
@@ -102,10 +119,20 @@ export function mergeGuestIntoAccount(
     unlockAll: g.unlockAll || a.unlockAll,
     preferredPart,
     onboardingComplete,
-    userRangeMinMidi:
-      a.userRangeMinMidi ?? g.userRangeMinMidi ?? null,
-    userRangeMaxMidi:
-      a.userRangeMaxMidi ?? g.userRangeMaxMidi ?? null,
+    userRangeMinMidi: a.userRangeMinMidi ?? g.userRangeMinMidi ?? null,
+    userRangeMaxMidi: a.userRangeMaxMidi ?? g.userRangeMaxMidi ?? null,
+    dailyGoalMinutes: a.dailyGoalMinutes || g.dailyGoalMinutes || DEFAULT_GOAL_MINUTES,
+    practiceByDay: mergePracticeByDay(a.practiceByDay ?? {}, g.practiceByDay ?? {}),
+    practiceMsAllTime: Math.max(g.practiceMsAllTime ?? 0, a.practiceMsAllTime ?? 0),
+    lastSessionPracticeMs: Math.max(
+      g.lastSessionPracticeMs ?? 0,
+      a.lastSessionPracticeMs ?? 0,
+    ),
+    goalStreakNoticeSeen: g.goalStreakNoticeSeen || a.goalStreakNoticeSeen,
+    bestCombo: Math.max(g.bestCombo ?? 0, a.bestCombo ?? 0),
+    partsPlayed,
+    cleanRuns: Math.max(g.cleanRuns ?? 0, a.cleanRuns ?? 0),
+    octaveCleanRuns: Math.max(g.octaveCleanRuns ?? 0, a.octaveCleanRuns ?? 0),
   }
 
   return {

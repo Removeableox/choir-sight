@@ -73,7 +73,13 @@ export interface PlayerProgress {
   /** ISO timestamps for when each achievement was first unlocked */
   achievementUnlockedAt: Record<string, string>
   achievementProgress: Record<string, number>
+  /**
+   * Consecutive local days the daily practice-time goal was reached.
+   * Pre-goal saves kept an activity streak here — that count is preserved
+   * as the starting value; from the upgrade on, only the time goal counts.
+   */
   dailyStreak: number
+  /** Local YYYY-MM-DD of the last day the time goal was reached. */
   lastDailyDate: string | null
   todayBestScore: number
   todayBestStars: 0 | 1 | 2 | 3
@@ -91,6 +97,23 @@ export interface PlayerProgress {
   /** Optional sung range (MIDI) used to narrow the note pool. */
   userRangeMinMidi: number | null
   userRangeMaxMidi: number | null
+  /** Daily practice goal in minutes. */
+  dailyGoalMinutes: number
+  /** Active practice ms by local date key. */
+  practiceByDay: Record<string, number>
+  practiceMsAllTime: number
+  /** Ms practiced in the current / most recent active session. */
+  lastSessionPracticeMs: number
+  /** True after the one-time goal-streak migration notice was dismissed. */
+  goalStreakNoticeSeen: boolean
+  /** Lifetime best combo reached in a run. */
+  bestCombo: number
+  /** Voice parts practiced at least once. */
+  partsPlayed: PartId[]
+  /** Clean full runs (no skips, no octave slips). */
+  cleanRuns: number
+  /** Full runs with zero octave slips (skips allowed). */
+  octaveCleanRuns: number
 }
 
 export interface ChoirRank {
@@ -106,4 +129,8 @@ export interface AchievementDef {
   title: string
   description: string
   icon: string
+  /** Flavour line shown under the title in the collection. */
+  flavour: string
+  /** Progress target (0 = binary unlock). */
+  target: number
 }

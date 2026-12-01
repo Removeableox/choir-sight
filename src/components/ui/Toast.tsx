@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 export interface ToastMessage {
   id: string
   text: string
-  tone?: 'info' | 'error' | 'success'
+  tone?: 'info' | 'error' | 'success' | 'trophy'
 }
 
 export function ToastStack({
@@ -36,7 +36,11 @@ function ToastItem({
   }, [toast.id, onDismiss])
 
   return (
-    <div className={`toast toast-${toast.tone ?? 'info'}`} role="status" data-testid="toast">
+    <div
+      className={`toast toast-${toast.tone ?? 'info'}${toast.tone === 'trophy' ? ' toast-trophy' : ''}`}
+      role="status"
+      data-testid="toast"
+    >
       <span>{toast.text}</span>
       <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
         <X size={14} />

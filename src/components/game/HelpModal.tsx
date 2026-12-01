@@ -56,6 +56,18 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
                 </p>
               </section>
               <section>
+                <h3>Practice time & streaks</h3>
+                <p>
+                  Only active practice counts — while you’re in a run and the tab is visible. Idle
+                  time, paused results, and background tabs don’t add up.
+                </p>
+                <p>
+                  Set a daily time goal (like 10 minutes). Your streak grows on each local day you
+                  reach that goal. Changing the goal mid-day keeps today’s progress; if you’ve
+                  already hit today’s goal, your streak stays.
+                </p>
+              </section>
+              <section>
                 <h3>Choir mode</h3>
                 <p>
                   The distractor plays the other three SATB parts while yours is muted. Headphones

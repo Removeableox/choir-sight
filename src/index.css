@@ -1806,3 +1806,327 @@ body {
     animation: none !important;
   }
 }
+
+/* —— Dashboard hub (practice goal + area rows) —— */
+.hub-goal {
+  margin-bottom: 0.85rem;
+  display: grid;
+  gap: 0.7rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.hub-goal::before {
+  content: '';
+  position: absolute;
+  inset: -40% 40% auto -20%;
+  height: 120%;
+  background: radial-gradient(circle, rgba(240, 193, 74, 0.12), transparent 70%);
+  pointer-events: none;
+}
+
+.hub-goal.goal-met {
+  border-color: rgba(240, 193, 74, 0.55);
+  box-shadow: 0 0 0 1px rgba(240, 193, 74, 0.2), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.hub-goal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  position: relative;
+}
+
+.hub-goal-title {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.hub-goal-title h2 {
+  margin: 0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+
+.hub-goal-title p {
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.hub-flame {
+  color: var(--gold);
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  animation: flame-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes flame-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+.goal-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #0d1428;
+  border: 1px solid var(--stroke);
+  overflow: hidden;
+  position: relative;
+}
+
+.goal-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f0a93a, var(--gold), #ffe29a);
+  border-radius: 999px;
+  transition: width 0.45s ease;
+}
+
+.goal-celebrate {
+  margin: 0;
+  font-weight: 800;
+  color: var(--gold);
+  font-size: 0.92rem;
+  animation: goal-pop 0.55s ease;
+}
+
+@keyframes goal-pop {
+  0% { transform: translateY(6px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.goal-editor {
+  display: grid;
+  gap: 0.65rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--stroke);
+}
+
+.goal-editor-label {
+  margin: 0;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.goal-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.goal-custom {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+.goal-custom-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.goal-custom input {
+  width: 5.5rem;
+  min-height: 2.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: #0d1428;
+  color: var(--ink);
+  padding: 0.45rem 0.6rem;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.goal-migrate-note {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  background: rgba(61, 109, 255, 0.12);
+  border: 1px solid rgba(126, 160, 255, 0.35);
+}
+
+.goal-migrate-note p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+
+.btn-slim {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.hub-rows {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+
+.hub-row {
+  display: grid;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+@media (min-width: 700px) {
+  .hub-row {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.hub-row-main {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.hub-row-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #1a2448, #10182f);
+  border: 1px solid var(--stroke);
+  color: var(--cyan);
+  flex-shrink: 0;
+}
+
+.hub-row-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.hub-row-copy h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.hub-row-copy > p {
+  margin: 0.2rem 0 0.55rem;
+  color: var(--ink-dim);
+  font-size: 0.88rem;
+}
+
+.hub-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+}
+
+.hub-stats li {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 4.5rem;
+}
+
+.hub-stat-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.hub-stats strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.hub-cta {
+  justify-self: stretch;
+  min-height: 3rem;
+}
+
+@media (min-width: 700px) {
+  .hub-cta {
+    justify-self: end;
+    min-width: 8.5rem;
+  }
+}
+
+.home-utility {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0.85rem 0 1.25rem;
+}
+
+.campaign-meta {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.trophies-card {
+  max-width: min(920px, 96vw);
+  max-height: min(88vh, 900px);
+  overflow: auto;
+}
+
+.trophies-count {
+  margin: 0.15rem 0 0;
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.trophy-flavour {
+  color: var(--gold) !important;
+  font-style: italic;
+  font-size: 0.82rem !important;
+  margin: 0.15rem 0 0.25rem !important;
+}
+
+.trophy-desc {
+  margin: 0 !important;
+}
+
+.trophy-progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.45rem;
+}
+
+.trophy-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #0d1428;
+  border: 1px solid var(--stroke);
+  overflow: hidden;
+}
+
+.trophy-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--gold));
+}
+
+.toast-trophy {
+  border-color: rgba(240, 193, 74, 0.55);
+  background: linear-gradient(180deg, #2a2210, #1a1520);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-flame,
+  .goal-celebrate,
+  .goal-fill {
+    animation: none !important;
+    transition: none !important;
+  }
+}

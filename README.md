@@ -25,6 +25,13 @@ Open [http://127.0.0.1:43147](http://127.0.0.1:43147). Allow the microphone for 
 
 Progress stays in this browser’s `localStorage` until you sign in (Settings → Reset progress).
 
+### Practice time, daily goals & streaks
+
+- Only **active** practice counts (in a run, tab visible). Idle home, results screens, and hidden tabs do not.
+- Set a daily time goal on the home hub (5 / 10 / 15 / 20 min or custom). Streaks are consecutive local days you hit that goal.
+- An existing activity streak is preserved when you update; from then on the time goal is required.
+- **Storage:** practice minutes, goal, and related counters live in the existing synced `progress` row — specifically inside the `mastery` JSON blob as `practiceSync`, plus `daily_streak` / `last_daily_date` columns already on the table. **No new Supabase migration is required.** RLS is unchanged.
+
 ## Modes
 
 - **Campaign** — 10 progressive levels (Unlock All available)
