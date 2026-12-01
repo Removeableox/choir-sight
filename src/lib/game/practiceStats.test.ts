@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest'
+import {
+  emptyPracticeByCategory,
+  playModeToCategory,
+  reconcileUncategorized,
+} from './practiceCategories'
+import { addLocalDays, applyPracticeChunk, localDateKey } from './practiceTime'
+import {
+  buildHeatmapWeeks,
+  buildPracticeStats,
+  consecutiveStreaksFromDays,
+  heatLevel,
+  rangeDateKeys,
+} from './practiceStats'
+
+describe('practice category attribution', () => {
+  it('maps play modes to categories and leaves unknown as other', () => {
+    expect(playModeToCategory('daily')).toBe('daily')
+    expect(playModeToCategory('campaign')).toBe('campaign')
+    expect(playModeToCategory('free')).toBe('free')
+    expect(playModeToCategory('weakspots')).toBe('weakspots')
+    expect(playModeToCategory('clef')).toBe('other')
+    expect(playModeToCategory(null)).toBe('other')
+  })
+
+  it('attributes new chunks to the active mode without inventing history splits', () => {
+    const today = '2026-11-30'
+    let state = {
+      practiceByDay: {} as Record<string, number>,
+      practiceMsAllTime: 0,
+      lastSessionPracticeMs: 0,
+      dailyGoalMinutes: 10,
+      dailyStreak: 0,
+      lastDailyDate: null as string | null,
+      practiceByCategory: emptyPracticeByCategory(),
+      practiceCategoryByDay: {},
+    }
+
+    let out = applyPracticeChunk(state, 120_000, today, 'daily')
+    expect(out.practiceByCategory.daily).toBe(120_000)
+    expect(out.practiceCategoryByDay[today]?.daily).toBe(120_000)
+    expect(out.practiceByDay[today]).toBe(120_000)
+
+    state = {
+      ...state,
+      practiceByDay: out.practiceByDay,
+      practiceMsAllTime: out.practiceMsAllTime,
+      lastSessionPracticeMs: out.lastSessionPracticeMs,
+      practiceByCategory: out.practiceByCategory,
+      practiceCategoryByDay: out.practiceCategoryByDay,
+      dailyStreak: out.dailyStreak,
+      lastDailyDate: out.lastDailyDate,
+    }
+    out = applyPracticeChunk(state, 60_000, today, 'free')
+    expect(out.practiceByCategory.daily).toBe(120_000)
+    expect(out.practiceByCategory.free).toBe(60_000)
+    expect(out.practiceByDay[today]).toBe(180_000)
+  })
+
+  it('parks pre-category history in Earlier practice only', () => {
+    const by = reconcileUncategorized(
+      { ...emptyPracticeByCategory(), daily: 50_000 },
+      200_000,
+    )
+    expect(by.daily).toBe(50_000)
+    expect(by.other).toBe(150_000)
+    expect(by.campaign).toBe(0)
+  })
+})
+
+describe('local-day bucketing & averages', () => {
+  it('uses local calendar day keys for week range', () => {
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('week', today)
+    expect(keys).toHaveLength(7)
+    expect(keys[0]).toBe('2026-11-24')
+    expect(keys[6]).toBe(today)
+    expect(keys.every((k) => /^\d{4}-\d{2}-\d{2}$/.test(k))).toBe(true)
+  })
+
+  it('builds averages, best day, and streaks from practiceByDay', () => {
+    const today = '2026-11-30'
+    const byDay: Record<string, number> = {
+      '2026-11-28': 600_000,
+      '2026-11-29': 300_000,
+      '2026-11-30': 900_000,
+    }
+    const summary = buildPracticeStats({
+      practiceByDay: byDay,
+      practiceMsAllTime: 1_800_000,
+      practiceByCategory: {
+        ...emptyPracticeByCategory(),
+        daily: 900_000,
+        free: 600_000,
+        campaign: 300_000,
+      },
+      practiceCategoryByDay: {
+        '2026-11-28': { free: 600_000 },
+        '2026-11-29': { campaign: 300_000 },
+        '2026-11-30': { daily: 900_000 },
+      },
+      dailyGoalMinutes: 10,
+      dailyStreak: 3,
+      longestGoalStreak: 5,
+      range: 'week',
+      today,
+    })
+
+    expect(summary.rangeTotalMs).toBe(1_800_000)
+    expect(summary.daysWithPractice).toBe(3)
+    expect(summary.avgPerActiveDayMs).toBe(600_000)
+    expect(summary.bestDay?.dateKey).toBe('2026-11-30')
+    expect(summary.bestDay?.ms).toBe(900_000)
+    expect(summary.currentGoalStreak).toBe(3)
+    expect(summary.longestGoalStreak).toBeGreaterThanOrEqual(5)
+    expect(summary.barSeries).toHaveLength(7)
+    expect(summary.categories.find((c) => c.id === 'daily')?.ms).toBe(900_000)
+    expect(summary.topCategory?.id).toBe('daily')
+  })
+
+  it('does not invent category splits for days without category maps', () => {
+    const today = '2026-11-30'
+    const summary = buildPracticeStats({
+      practiceByDay: { '2026-11-30': 400_000 },
+      practiceMsAllTime: 400_000,
+      practiceByCategory: emptyPracticeByCategory(),
+      practiceCategoryByDay: {},
+      dailyGoalMinutes: 10,
+      dailyStreak: 1,
+      range: 'week',
+      today,
+    })
+    const other = summary.categories.find((c) => c.id === 'other')
+    expect(other?.ms).toBe(400_000)
+    expect(summary.categories.filter((c) => c.id !== 'other' && c.ms > 0)).toHaveLength(0)
+  })
+})
+
+describe('heatmap', () => {
+  it('maps intensity levels and pads weeks for calendar layout', () => {
+    expect(heatLevel(0, 100)).toBe(0)
+    expect(heatLevel(10, 100)).toBe(1)
+    expect(heatLevel(90, 100)).toBe(4)
+
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('month', today)
+    const byDay: Record<string, number> = {}
+    for (const k of keys) byDay[k] = k.endsWith('30') ? 600_000 : 0
+    const summary = buildPracticeStats({
+      practiceByDay: byDay,
+      practiceMsAllTime: 600_000,
+      dailyGoalMinutes: 10,
+      dailyStreak: 1,
+      range: 'month',
+      today,
+    })
+    expect(summary.heatmap).toHaveLength(30)
+    expect(summary.heatmap.some((c) => c.level > 0)).toBe(true)
+    const weeks = buildHeatmapWeeks(summary.heatmap)
+    expect(weeks.length).toBeGreaterThan(3)
+    expect(weeks.every((w) => w.length === 7)).toBe(true)
+  })
+
+  it('computes consecutive practice-day streaks on local days', () => {
+    const today = '2026-11-30'
+    const set = new Set([
+      addLocalDays(today, -2),
+      addLocalDays(today, -1),
+      today,
+    ])
+    expect(consecutiveStreaksFromDays(set, today)).toEqual({ current: 3, longest: 3 })
+    expect(consecutiveStreaksFromDays(new Set([addLocalDays(today, -3)]), today)).toEqual({
+      current: 0,
+      longest: 1,
+    })
+  })
+})
+
+describe('localDateKey sanity for stats', () => {
+  it('never exposes a timezone string in date keys', () => {
+    const key = localDateKey(new Date('2026-11-30T19:20:00-05:00'))
+    expect(key).toBe('2026-11-30')
+    expect(key).not.toMatch(/America|Toronto|UTC/i)
+  })
+})

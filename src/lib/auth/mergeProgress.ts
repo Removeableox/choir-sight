@@ -1,5 +1,6 @@
 import type { PlayerProgress } from '../game/types'
 import { levelFromXp, rankFromXp } from '../game/ranks'
+import { mergeCategoryByDay, mergePracticeByCategory } from '../game/practiceCategories'
 import { DEFAULT_GOAL_MINUTES } from '../game/practiceTime'
 import type { MasteryState } from '../mastery/types'
 import { emptyMastery, mergeMastery } from '../mastery/engine'
@@ -129,6 +130,19 @@ export function mergeGuestIntoAccount(
       a.lastSessionPracticeMs ?? 0,
     ),
     goalStreakNoticeSeen: g.goalStreakNoticeSeen || a.goalStreakNoticeSeen,
+    longestGoalStreak: Math.max(
+      g.longestGoalStreak ?? 0,
+      a.longestGoalStreak ?? 0,
+      dailyStreak,
+    ),
+    practiceByCategory: mergePracticeByCategory(
+      a.practiceByCategory,
+      g.practiceByCategory,
+    ),
+    practiceCategoryByDay: mergeCategoryByDay(
+      a.practiceCategoryByDay ?? {},
+      g.practiceCategoryByDay ?? {},
+    ),
     bestCombo: Math.max(g.bestCombo ?? 0, a.bestCombo ?? 0),
     partsPlayed,
     cleanRuns: Math.max(g.cleanRuns ?? 0, a.cleanRuns ?? 0),

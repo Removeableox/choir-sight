@@ -1,6 +1,11 @@
 import type { PartId } from '../music/types'
 import { levelFromXp, rankFromXp } from './ranks'
 import {
+  emptyPracticeByCategory,
+  normalizePracticeByCategory,
+  reconcileUncategorized,
+} from './practiceCategories'
+import {
   DEFAULT_GOAL_MINUTES,
   localDateKey,
   reconcileGoalStreak,
@@ -40,6 +45,9 @@ export function defaultProgress(preferredPart: PartId = 'soprano'): PlayerProgre
     practiceMsAllTime: 0,
     lastSessionPracticeMs: 0,
     goalStreakNoticeSeen: false,
+    longestGoalStreak: 0,
+    practiceByCategory: emptyPracticeByCategory(),
+    practiceCategoryByDay: {},
     bestCombo: 0,
     partsPlayed: [],
     cleanRuns: 0,
@@ -75,6 +83,17 @@ export function loadProgress(): PlayerProgress {
           ? parsed.lastSessionPracticeMs
           : 0,
       goalStreakNoticeSeen: Boolean(parsed.goalStreakNoticeSeen),
+      longestGoalStreak:
+        typeof parsed.longestGoalStreak === 'number'
+          ? parsed.longestGoalStreak
+          : typeof parsed.dailyStreak === 'number'
+            ? parsed.dailyStreak
+            : 0,
+      practiceByCategory: reconcileUncategorized(
+        normalizePracticeByCategory(parsed.practiceByCategory),
+        typeof parsed.practiceMsAllTime === 'number' ? parsed.practiceMsAllTime : 0,
+      ),
+      practiceCategoryByDay: { ...(parsed.practiceCategoryByDay ?? {}) },
       bestCombo: typeof parsed.bestCombo === 'number' ? parsed.bestCombo : 0,
       cleanRuns: typeof parsed.cleanRuns === 'number' ? parsed.cleanRuns : 0,
       octaveCleanRuns:

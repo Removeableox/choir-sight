@@ -1,3 +1,4 @@
+import type { PracticeByCategory } from '../game/practiceCategories'
 import type { PartId } from '../music/types'
 
 export type StaffZone = 'ledger-below' | 'staff' | 'ledger-above'
@@ -52,6 +53,9 @@ export interface PracticeSyncBlob {
   practiceMsAllTime: number
   lastSessionPracticeMs: number
   goalStreakNoticeSeen: boolean
+  longestGoalStreak?: number
+  practiceByCategory?: PracticeByCategory
+  practiceCategoryByDay?: Record<string, Partial<PracticeByCategory>>
   bestCombo: number
   partsPlayed: PartId[]
   cleanRuns: number

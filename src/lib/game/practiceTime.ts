@@ -1,9 +1,29 @@
 /** Active practice-time tracking and daily goal / streak helpers. */
 
 import { APP_TIMEZONE, appDateKey } from './appDay'
+import {
+  addCategoryChunk,
+  emptyPracticeByCategory,
+  normalizePracticeByCategory,
+  type PracticeByCategory,
+  type PracticeCategory,
+} from './practiceCategories'
 
 export const GOAL_PRESETS_MIN = [5, 10, 15, 20] as const
 export const DEFAULT_GOAL_MINUTES = 10
+/** Keep ~13 months so year heatmaps stay useful. */
+export const PRACTICE_HISTORY_DAYS = 400
+
+export type { PracticeByCategory, PracticeCategory }
+export {
+  PRACTICE_CATEGORIES,
+  PRACTICE_CATEGORY_COLORS,
+  PRACTICE_CATEGORY_LABELS,
+  emptyPracticeByCategory,
+  normalizePracticeByCategory,
+  playModeToCategory,
+  reconcileUncategorized,
+} from './practiceCategories'
 
 /**
  * Calendar day YYYY-MM-DD for streaks / practice buckets.
@@ -41,13 +61,28 @@ export function sumPracticeMs(
 
 export function prunePracticeByDay(
   byDay: Record<string, number>,
-  keepDays = 60,
+  keepDays = PRACTICE_HISTORY_DAYS,
   today: string = localDateKey(),
 ): Record<string, number> {
   const keep = new Set(Array.from({ length: keepDays }, (_, i) => addLocalDays(today, -i)))
   const next: Record<string, number> = {}
   for (const [k, v] of Object.entries(byDay)) {
     if (keep.has(k) && v > 0) next[k] = v
+  }
+  return next
+}
+
+export function pruneCategoryByDay(
+  byDay: Record<string, Partial<PracticeByCategory>>,
+  keepDays = PRACTICE_HISTORY_DAYS,
+  today: string = localDateKey(),
+): Record<string, PracticeByCategory> {
+  const keep = new Set(Array.from({ length: keepDays }, (_, i) => addLocalDays(today, -i)))
+  const next: Record<string, PracticeByCategory> = {}
+  for (const [k, v] of Object.entries(byDay)) {
+    if (!keep.has(k)) continue
+    const norm = normalizePracticeByCategory(v)
+    if (Object.values(norm).some((n) => n > 0)) next[k] = norm
   }
   return next
 }
@@ -81,6 +116,8 @@ export function formatPracticeMinutes(ms: number): string {
 /**
  * Apply a chunk of active practice ms. Returns whether the daily goal was
  * newly reached on this tick (for celebration).
+ * When `category` is set, minutes are attributed to that mode; otherwise they
+ * land in “Earlier practice” only if we must (prefer passing a real mode).
  */
 export function applyPracticeChunk(
   state: {
@@ -90,32 +127,53 @@ export function applyPracticeChunk(
     dailyGoalMinutes: number
     dailyStreak: number
     lastDailyDate: string | null
+    longestGoalStreak?: number
+    practiceByCategory?: PracticeByCategory
+    practiceCategoryByDay?: Record<string, Partial<PracticeByCategory>>
   },
   chunkMs: number,
   today: string = localDateKey(),
+  category: PracticeCategory = 'other',
 ): {
   practiceByDay: Record<string, number>
   practiceMsAllTime: number
   lastSessionPracticeMs: number
   dailyStreak: number
   lastDailyDate: string | null
+  longestGoalStreak: number
+  practiceByCategory: PracticeByCategory
+  practiceCategoryByDay: Record<string, PracticeByCategory>
   goalJustReached: boolean
   todayMs: number
 } {
   const add = Math.max(0, Math.floor(chunkMs))
   const before = state.practiceByDay[today] ?? 0
   const after = before + add
-  const byDay = prunePracticeByDay({ ...state.practiceByDay, [today]: after }, 60, today)
+  const byDay = prunePracticeByDay(
+    { ...state.practiceByDay, [today]: after },
+    PRACTICE_HISTORY_DAYS,
+    today,
+  )
   const target = goalMs(state.dailyGoalMinutes)
   const already = state.lastDailyDate === today
   const crossed = !already && before < target && after >= target
 
   let dailyStreak = state.dailyStreak
   let lastDailyDate = state.lastDailyDate
+  let longestGoalStreak = Math.max(0, state.longestGoalStreak ?? state.dailyStreak ?? 0)
   if (crossed) {
     dailyStreak = updateGoalStreak(state.lastDailyDate, today, state.dailyStreak)
     lastDailyDate = today
+    longestGoalStreak = Math.max(longestGoalStreak, dailyStreak)
   }
+
+  const attributed = addCategoryChunk(
+    state.practiceByCategory ?? emptyPracticeByCategory(),
+    state.practiceCategoryByDay ?? {},
+    category,
+    add,
+    today,
+  )
 
   return {
     practiceByDay: byDay,
@@ -123,6 +181,13 @@ export function applyPracticeChunk(
     lastSessionPracticeMs: state.lastSessionPracticeMs + add,
     dailyStreak,
     lastDailyDate,
+    longestGoalStreak,
+    practiceByCategory: attributed.practiceByCategory,
+    practiceCategoryByDay: pruneCategoryByDay(
+      attributed.practiceCategoryByDay,
+      PRACTICE_HISTORY_DAYS,
+      today,
+    ),
     goalJustReached: crossed,
     todayMs: after,
   }

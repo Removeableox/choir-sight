@@ -82,6 +82,7 @@ export default function App() {
 
   usePracticeTimer({
     active: game.view === 'play' && !!game.run,
+    mode: game.run?.mode ?? null,
     progress: game.progress,
     setProgress: game.setProgress,
     mastery: auth.mastery,
@@ -342,6 +343,7 @@ export default function App() {
       {game.view === 'stats' && (
         <div className="game-frame">
           <StatsView
+            progress={game.progress}
             mastery={auth.mastery}
             partId={game.progress.preferredPart}
             onBack={game.goHome}

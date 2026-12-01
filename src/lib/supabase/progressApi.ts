@@ -1,4 +1,9 @@
 import type { PlayerProgress } from '../game/types'
+import {
+  emptyPracticeByCategory,
+  normalizePracticeByCategory,
+  reconcileUncategorized,
+} from '../game/practiceCategories'
 import { DEFAULT_GOAL_MINUTES } from '../game/practiceTime'
 import type { MasteryState, PracticeSyncBlob } from '../mastery/types'
 import { emptyMastery } from '../mastery/engine'
@@ -12,6 +17,9 @@ function practiceSyncFromProgress(progress: PlayerProgress): PracticeSyncBlob {
     practiceMsAllTime: progress.practiceMsAllTime,
     lastSessionPracticeMs: progress.lastSessionPracticeMs,
     goalStreakNoticeSeen: progress.goalStreakNoticeSeen,
+    longestGoalStreak: progress.longestGoalStreak,
+    practiceByCategory: progress.practiceByCategory,
+    practiceCategoryByDay: progress.practiceCategoryByDay,
     bestCombo: progress.bestCombo,
     partsPlayed: progress.partsPlayed,
     cleanRuns: progress.cleanRuns,
@@ -44,6 +52,16 @@ function applyPracticeSync(
       practiceMsAllTime: sync.practiceMsAllTime ?? 0,
       lastSessionPracticeMs: sync.lastSessionPracticeMs ?? 0,
       goalStreakNoticeSeen: Boolean(sync.goalStreakNoticeSeen),
+      longestGoalStreak: Math.max(
+        sync.longestGoalStreak ?? 0,
+        progress.longestGoalStreak ?? 0,
+        progress.dailyStreak ?? 0,
+      ),
+      practiceByCategory: reconcileUncategorized(
+        normalizePracticeByCategory(sync.practiceByCategory),
+        sync.practiceMsAllTime ?? 0,
+      ),
+      practiceCategoryByDay: { ...(sync.practiceCategoryByDay ?? {}) },
       bestCombo: sync.bestCombo ?? progress.bestCombo ?? 0,
       partsPlayed: sync.partsPlayed ?? progress.partsPlayed ?? [],
       cleanRuns: sync.cleanRuns ?? progress.cleanRuns ?? 0,
@@ -131,6 +149,9 @@ export function rowToProgress(row: Record<string, unknown>): {
     practiceMsAllTime: 0,
     lastSessionPracticeMs: 0,
     goalStreakNoticeSeen: false,
+    longestGoalStreak: 0,
+    practiceByCategory: emptyPracticeByCategory(),
+    practiceCategoryByDay: {},
     bestCombo: 0,
     partsPlayed: [],
     cleanRuns: 0,

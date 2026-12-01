@@ -1,5 +1,25 @@
-import { ArrowLeft, Crosshair, Flame, Sparkles, Target, TrendingUp } from 'lucide-react'
-import { useMemo } from 'react'
+import {
+  ArrowLeft,
+  CalendarDays,
+  Clock3,
+  Crosshair,
+  Flame,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import {
+  PRACTICE_CATEGORY_COLORS,
+  PRACTICE_CATEGORY_LABELS,
+  buildPracticeStats,
+  formatDayLabel,
+  formatPracticeDuration,
+  formatPracticeMinutes,
+  type PlayerProgress,
+  type StatsRange,
+} from '../../lib/game'
 import { VOICE_PARTS } from '../../lib/music/parts'
 import { formatPitchName } from '../../lib/music/pitch'
 import type { PartId } from '../../lib/music/types'
@@ -7,11 +27,19 @@ import { staffPositionLabel, stripPracticeSync, topWeakSpots } from '../../lib/m
 import type { MasteryState } from '../../lib/mastery/types'
 
 interface StatsViewProps {
+  progress: PlayerProgress
   mastery: MasteryState
   partId: PartId
   onBack: () => void
   onDrill: () => void
 }
+
+const RANGES: { id: StatsRange; label: string }[] = [
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'year', label: 'Year' },
+  { id: 'all', label: 'All' },
+]
 
 function masteryColor(m: number): string {
   if (m < 0.35) return '#ff5d6c'
@@ -20,8 +48,33 @@ function masteryColor(m: number): string {
   return '#2fdd8a'
 }
 
-export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) {
+function heatFill(level: 0 | 1 | 2 | 3 | 4): string {
+  if (level === 0) return '#121a30'
+  if (level === 1) return '#1a3a4a'
+  if (level === 2) return '#1f6b5c'
+  if (level === 3) return '#2bbf8a'
+  return '#3dffb0'
+}
+
+export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsViewProps) {
   const part = VOICE_PARTS[partId]
+  const [range, setRange] = useState<StatsRange>('week')
+
+  const stats = useMemo(
+    () =>
+      buildPracticeStats({
+        practiceByDay: progress.practiceByDay,
+        practiceMsAllTime: progress.practiceMsAllTime,
+        practiceByCategory: progress.practiceByCategory,
+        practiceCategoryByDay: progress.practiceCategoryByDay,
+        dailyGoalMinutes: progress.dailyGoalMinutes,
+        dailyStreak: progress.dailyStreak,
+        longestGoalStreak: progress.longestGoalStreak,
+        range,
+      }),
+    [progress, range],
+  )
+
   const clean = useMemo(() => stripPracticeSync(mastery), [mastery])
   const cells = useMemo(() => {
     const out: Array<{ midi: number; mastery: number; attempts: number }> = []
@@ -35,13 +88,17 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
   const weak = topWeakSpots(clean, 5).filter((w) => !w.part || w.part === partId)
   const allPitch = Object.values(clean.byPitch).filter((c) => c.part === partId)
   const totalAttempts = allPitch.reduce((a, c) => a + c.attempts, 0)
-  const isEmpty = totalAttempts === 0
+  const masteryEmpty = totalAttempts === 0
+  const timeEmpty = stats.allTimeMs <= 0 && stats.rangeTotalMs <= 0
   const totalSlips = allPitch.reduce((a, c) => a + c.slips, 0)
   const slipRate = totalAttempts ? totalSlips / totalAttempts : 0
   const avgLock =
     allPitch.reduce((a, c) => a + c.sumLockMs, 0) /
     Math.max(1, allPitch.reduce((a, c) => a + c.hits, 0))
   const accuracy = allPitch.reduce((a, c) => a + c.hits, 0) / Math.max(1, totalAttempts)
+
+  const barMax = Math.max(1, ...stats.barSeries.map((b) => b.ms), 60_000)
+  const categoryTotal = stats.categories.reduce((s, c) => s + c.ms, 0)
 
   return (
     <div className="stats-shell" data-testid="stats-view">
@@ -50,27 +107,48 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
           <ArrowLeft size={18} />
         </button>
         <div className="stats-head-copy">
-          <p className="eyebrow">Mastery</p>
-          <h1>Your {part.label} map</h1>
+          <p className="eyebrow">Practice</p>
+          <h1>Your stats</h1>
         </div>
         <button
           type="button"
           className="btn-game primary stats-drill-btn"
           onClick={onDrill}
           data-testid="drill-weak"
-          disabled={isEmpty}
+          disabled={masteryEmpty}
         >
-          <Crosshair size={16} /> Drill these
+          <Crosshair size={16} /> Drill weak spots
         </button>
       </header>
 
-      {isEmpty ? (
-        <section className="panel-game stats-empty-hero" data-testid="stats-empty">
+      <div
+        className="stats-range"
+        role="tablist"
+        aria-label="Time range"
+        data-testid="stats-range"
+      >
+        {RANGES.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            role="tab"
+            aria-selected={range === r.id}
+            className={`stats-range-btn ${range === r.id ? 'active' : ''}`}
+            data-testid={`stats-range-${r.id}`}
+            onClick={() => setRange(r.id)}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+
+      {timeEmpty ? (
+        <section className="panel-game stats-empty-hero" data-testid="stats-time-empty">
           <Sparkles size={28} aria-hidden />
-          <h2>No attempts yet</h2>
+          <h2>No practice time yet</h2>
           <p>
-            Sing a few cards in Free Practice or a campaign level. Your pitch heatmap and weak spots
-            will light up here — then you can drill the sticky notes.
+            Start a Daily Run, campaign level, Free Practice, or Weak Spots drill. Active singing
+            time lights up this page — totals, calendars, and how you spend each minute.
           </p>
           <button type="button" className="btn-game primary" onClick={onBack}>
             Back to home
@@ -78,11 +156,227 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
         </section>
       ) : (
         <>
+          <section className="stats-summary" data-testid="stats-summary">
+            <article className="stats-kpi panel-game">
+              <span className="stats-kpi-label">
+                <Clock3 size={14} /> Total
+              </span>
+              <strong data-testid="stats-range-total">
+                {formatPracticeDuration(stats.rangeTotalMs)}
+              </strong>
+              <p>{range === 'week' ? 'This week' : range === 'month' ? 'Last 30 days' : range === 'year' ? 'Last year' : 'All time'}</p>
+            </article>
+            <article className="stats-kpi panel-game">
+              <span className="stats-kpi-label">
+                <TrendingUp size={14} /> Avg day
+              </span>
+              <strong>{formatPracticeMinutes(stats.avgPerActiveDayMs)}</strong>
+              <p>On days you practiced</p>
+            </article>
+            <article className="stats-kpi panel-game">
+              <span className="stats-kpi-label">
+                <Flame size={14} /> Goal streak
+              </span>
+              <strong data-testid="stats-goal-streak">
+                {stats.currentGoalStreak > 0 ? `${stats.currentGoalStreak}d` : '—'}
+              </strong>
+              <p>Best {stats.longestGoalStreak || 0}d</p>
+            </article>
+            <article className="stats-kpi panel-game">
+              <span className="stats-kpi-label">
+                <CalendarDays size={14} /> Active days
+              </span>
+              <strong>{stats.daysWithPractice}</strong>
+              <p>
+                {stats.practiceDayStreak > 0
+                  ? `${stats.practiceDayStreak}d practice streak`
+                  : 'Start a streak'}
+              </p>
+            </article>
+          </section>
+
+          <section className="panel-game stats-bars" data-testid="stats-bars">
+            <div className="stats-section-head">
+              <h2>Practice time</h2>
+              <p className="settings-hint">
+                Today {formatPracticeMinutes(stats.todayMs)} · Week{' '}
+                {formatPracticeMinutes(stats.weekMs)} · Month{' '}
+                {formatPracticeMinutes(stats.monthMs)}
+              </p>
+            </div>
+            <div className="practice-bar-chart" role="img" aria-label="Practice time bar chart">
+              {stats.barSeries.map((b) => {
+                const h = Math.max(b.ms > 0 ? 8 : 2, Math.round((b.ms / barMax) * 100))
+                return (
+                  <div key={b.dateKey} className="practice-bar-col">
+                    <div className="practice-bar-track">
+                      <div
+                        className={`practice-bar-fill ${b.ms > 0 ? 'has-time' : ''}`}
+                        style={{ height: `${h}%` }}
+                        title={`${b.dateKey}: ${formatPracticeDuration(b.ms)}`}
+                      />
+                    </div>
+                    <span className="practice-bar-label">{b.label}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
+          <section className="panel-game stats-heatmap-cal" data-testid="practice-heatmap">
+            <div className="stats-section-head">
+              <h2>
+                <CalendarDays size={16} /> Practice calendar
+              </h2>
+              <p className="settings-hint">Darker green = more minutes that day.</p>
+            </div>
+            <div className="contrib-wrap">
+              <div className="contrib-grid" role="img" aria-label="Practice calendar heatmap">
+                {stats.heatmapWeeks.map((week, wi) => (
+                  <div key={wi} className="contrib-week">
+                    {week.map((cell) => (
+                      <div
+                        key={cell.dateKey}
+                        className={`contrib-cell ${cell.inRange ? '' : 'out'}`}
+                        style={{ background: cell.inRange ? heatFill(cell.level) : 'transparent' }}
+                        title={
+                          cell.inRange
+                            ? `${formatDayLabel(cell.dateKey)} · ${formatPracticeDuration(cell.ms)}`
+                            : undefined
+                        }
+                        data-level={cell.level}
+                        data-date={cell.dateKey}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div className="contrib-legend" aria-hidden>
+                <span>Less</span>
+                {[0, 1, 2, 3, 4].map((l) => (
+                  <i key={l} style={{ background: heatFill(l as 0 | 1 | 2 | 3 | 4) }} />
+                ))}
+                <span>More</span>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel-game stats-categories" data-testid="stats-categories">
+            <div className="stats-section-head">
+              <h2>Where time went</h2>
+              <p className="settings-hint">
+                Split by Daily Run, Campaign, Free Practice, and Weak Spots.
+                {stats.categories.some((c) => c.id === 'other' && c.ms > 0)
+                  ? ' Earlier practice is time from before mode tracking.'
+                  : ''}
+              </p>
+            </div>
+            {categoryTotal <= 0 ? (
+              <p className="settings-hint">No categorized time in this range yet.</p>
+            ) : (
+              <>
+                <div
+                  className="category-stack"
+                  role="img"
+                  aria-label="Practice time by category"
+                >
+                  {stats.categories.map((c) =>
+                    c.ms > 0 ? (
+                      <div
+                        key={c.id}
+                        className="category-stack-seg"
+                        style={{
+                          width: `${Math.max(2, c.ratio * 100)}%`,
+                          background: PRACTICE_CATEGORY_COLORS[c.id],
+                        }}
+                        title={`${PRACTICE_CATEGORY_LABELS[c.id]}: ${formatPracticeDuration(c.ms)}`}
+                      />
+                    ) : null,
+                  )}
+                </div>
+                <ul className="category-list">
+                  {stats.categories
+                    .filter((c) => c.ms > 0)
+                    .map((c) => (
+                      <li key={c.id} data-testid={`stats-cat-${c.id}`}>
+                        <span
+                          className="category-dot"
+                          style={{ background: PRACTICE_CATEGORY_COLORS[c.id] }}
+                        />
+                        <div className="category-copy">
+                          <strong>{PRACTICE_CATEGORY_LABELS[c.id]}</strong>
+                          <span>{Math.round(c.ratio * 100)}%</span>
+                        </div>
+                        <em>{formatPracticeDuration(c.ms)}</em>
+                      </li>
+                    ))}
+                </ul>
+              </>
+            )}
+          </section>
+
+          <section className="panel-game stats-records" data-testid="stats-records">
+            <div className="stats-section-head">
+              <h2>
+                <Trophy size={16} /> Highlights
+              </h2>
+            </div>
+            <div className="records-grid">
+              <div>
+                <span>Best day</span>
+                <strong data-testid="stats-best-day">
+                  {stats.bestDay
+                    ? formatPracticeDuration(stats.bestDay.ms)
+                    : '—'}
+                </strong>
+                <p>
+                  {stats.bestDay ? formatDayLabel(stats.bestDay.dateKey) : 'Keep practicing'}
+                </p>
+              </div>
+              <div>
+                <span>Longest goal streak</span>
+                <strong>{stats.longestGoalStreak || 0}d</strong>
+                <p>Current {stats.currentGoalStreak || 0}d</p>
+              </div>
+              <div>
+                <span>Most used</span>
+                <strong>
+                  {stats.topCategory
+                    ? PRACTICE_CATEGORY_LABELS[stats.topCategory.id]
+                    : '—'}
+                </strong>
+                <p>
+                  {stats.topCategory
+                    ? formatPracticeDuration(stats.topCategory.ms)
+                    : 'No split yet'}
+                </p>
+              </div>
+              <div>
+                <span>All-time</span>
+                <strong>{formatPracticeDuration(stats.allTimeMs)}</strong>
+                <p>Goal {progress.dailyGoalMinutes} min / day</p>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {masteryEmpty ? (
+        <section className="panel-game stats-empty-hero stats-mastery-empty" data-testid="stats-empty">
+          <Target size={24} aria-hidden />
+          <h2>Pitch map waiting</h2>
+          <p>
+            Sing a few cards as {part.label}. Your pitch heatmap and weak spots will show up under
+            the practice calendar.
+          </p>
+        </section>
+      ) : (
+        <>
           <section className="panel-game stats-heatmap" data-testid="mastery-heatmap">
             <h2>
-              <Target size={16} /> Pitch heatmap
+              <Target size={16} /> {part.label} pitch map
             </h2>
-            <p className="settings-hint">One cell per pitch in your part range. Warmer = needs work.</p>
+            <p className="settings-hint">One cell per pitch in your range. Warmer = needs work.</p>
             <div className="heat-grid" role="img" aria-label="Mastery heatmap over staff range">
               {cells.map((c) => (
                 <div
@@ -103,7 +397,7 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
             </h2>
             {weak.length === 0 ? (
               <div className="empty-state">
-                <p>Looking solid — no standout weak spots yet. Keep the Adaptive toggle on to stay sharp.</p>
+                <p>Looking solid — no standout weak spots yet. Keep Adaptive on to stay sharp.</p>
               </div>
             ) : (
               <ol className="weak-ol">
@@ -114,9 +408,15 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
                         <strong>{w.headline}</strong>
                         {w.traits ? <span className="weak-traits">{w.traits}</span> : null}
                       </div>
-                      <div className="weak-mastery" aria-label={`${Math.round(w.mastery * 100)} percent mastery`}>
+                      <div
+                        className="weak-mastery"
+                        aria-label={`${Math.round(w.mastery * 100)} percent mastery`}
+                      >
                         <div className="weak-mastery-track">
-                          <div className="weak-mastery-bar" style={{ width: `${Math.round(w.mastery * 100)}%` }} />
+                          <div
+                            className="weak-mastery-bar"
+                            style={{ width: `${Math.round(w.mastery * 100)}%` }}
+                          />
                         </div>
                         <span>{Math.round(w.mastery * 100)}%</span>
                       </div>
@@ -129,7 +429,7 @@ export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) 
 
           <section className="panel-game stats-trend" data-testid="stats-trend">
             <h2>
-              <TrendingUp size={16} /> Trends
+              <TrendingUp size={16} /> Pitch trends
             </h2>
             <div className="trend-grid">
               <div>

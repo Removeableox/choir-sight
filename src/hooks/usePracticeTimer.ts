@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import {
   applyPracticeChunk,
   evaluateAchievements,
+  playModeToCategory,
+  type PlayMode,
   type PlayerProgress,
 } from '../lib/game'
 import type { MasteryState } from '../lib/mastery/types'
@@ -17,6 +19,8 @@ const TICK_MS = 1000
  */
 export function usePracticeTimer(opts: {
   active: boolean
+  /** Current run mode — attributes minutes to Daily / Campaign / Free / Weak Spots. */
+  mode?: PlayMode | null
   progress: PlayerProgress
   setProgress: (updater: (p: PlayerProgress) => PlayerProgress) => void
   mastery?: MasteryState
@@ -33,16 +37,19 @@ export function usePracticeTimer(opts: {
   const onUnlockedRef = useRef(opts.onUnlocked)
   const setProgressRef = useRef(setProgress)
   const masteryRef = useRef(opts.mastery)
+  const modeRef = useRef(opts.mode)
   onGoalReachedRef.current = opts.onGoalReached
   onUnlockedRef.current = opts.onUnlocked
   setProgressRef.current = setProgress
   masteryRef.current = opts.mastery
+  modeRef.current = opts.mode
 
   useEffect(() => {
     const flushChunk = (chunkMs: number) => {
       if (chunkMs < 50) return
+      const category = playModeToCategory(modeRef.current)
       setProgressRef.current((p) => {
-        const applied = applyPracticeChunk(p, chunkMs)
+        const applied = applyPracticeChunk(p, chunkMs, undefined, category)
         const next: PlayerProgress = {
           ...p,
           practiceByDay: applied.practiceByDay,
@@ -50,6 +57,9 @@ export function usePracticeTimer(opts: {
           lastSessionPracticeMs: applied.lastSessionPracticeMs,
           dailyStreak: applied.dailyStreak,
           lastDailyDate: applied.lastDailyDate,
+          longestGoalStreak: applied.longestGoalStreak,
+          practiceByCategory: applied.practiceByCategory,
+          practiceCategoryByDay: applied.practiceCategoryByDay,
         }
         const { progress: withAch, unlocked } = evaluateAchievements(next, {
           mastery: masteryRef.current,

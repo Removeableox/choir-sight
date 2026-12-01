@@ -1,3 +1,4 @@
+import type { PracticeByCategory } from './practiceCategories'
 import type { KeyId, ModeId, PartId } from '../music/types'
 
 export type PlayMode = 'campaign' | 'daily' | 'free' | 'weakspots'
@@ -106,6 +107,15 @@ export interface PlayerProgress {
   lastSessionPracticeMs: number
   /** True after the one-time goal-streak migration notice was dismissed. */
   goalStreakNoticeSeen: boolean
+  /** Longest recorded daily time-goal streak. */
+  longestGoalStreak: number
+  /**
+   * Lifetime practice ms by mode (Daily / Campaign / Free / Weak Spots).
+   * `other` holds time that predates category tracking.
+   */
+  practiceByCategory: PracticeByCategory
+  /** Per-day category splits (local date keys). */
+  practiceCategoryByDay: Record<string, Partial<PracticeByCategory>>
   /** Lifetime best combo reached in a run. */
   bestCombo: number
   /** Voice parts practiced at least once. */
