@@ -218,17 +218,18 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
               data-bucket={stats.barSeries[0]?.bucket ?? 'day'}
             >
               {stats.barSeries.map((b) => {
-                const h = Math.max(b.ms > 0 ? 8 : 2, Math.round((b.ms / barMax) * 100))
+                const hasTime = b.ms > 0
+                const h = hasTime ? Math.max(8, Math.round((b.ms / barMax) * 100)) : 0
                 const tipEnd = b.endDateKey && b.endDateKey !== b.dateKey ? `–${b.endDateKey}` : ''
                 return (
                   <div
                     key={`${b.dateKey}:${b.endDateKey ?? ''}`}
-                    className={`practice-bar-col ${b.label ? 'has-label' : 'no-label'}`}
+                    className={`practice-bar-col ${b.label ? 'has-label' : 'no-label'} ${hasTime ? 'has-time' : 'is-empty'}`}
                   >
-                    <div className="practice-bar-track">
+                    <div className={`practice-bar-track ${hasTime ? '' : 'is-empty'}`}>
                       <div
-                        className={`practice-bar-fill ${b.ms > 0 ? 'has-time' : ''}`}
-                        style={{ height: `${h}%` }}
+                        className={`practice-bar-fill ${hasTime ? 'has-time' : 'is-empty'}`}
+                        style={{ height: hasTime ? `${h}%` : undefined }}
                         title={`${b.dateKey}${tipEnd}: ${formatPracticeDuration(b.ms)}`}
                       />
                     </div>

@@ -10,8 +10,13 @@ interface HelpModalProps {
 export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpModalProps) {
   const isAbout = tab === 'about'
   return (
-    <div className="drawer-backdrop" data-testid={isAbout ? 'about-modal' : 'help-modal'}>
-      <aside className="drawer panel-game help-drawer" role="dialog" aria-label={isAbout ? 'About' : 'Help'}>
+    <div className="modal-backdrop" data-testid={isAbout ? 'about-modal' : 'help-modal'}>
+      <div
+        className="modal-card panel-game help-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label={isAbout ? 'About' : 'Help'}
+      >
         <div className="modal-head">
           <h2>{isAbout ? 'About & privacy' : 'Help'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close help">
@@ -110,7 +115,7 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
             </>
           )}
         </div>
-      </aside>
+      </div>
     </div>
   )
 }

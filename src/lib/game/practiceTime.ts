@@ -99,6 +99,8 @@ export function formatPracticeDuration(ms: number): string {
   if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
   // Skip “00s” — whole minutes read as “37m”, not “37m 00s”.
   if (m > 0) return s > 0 ? `${m}m ${s.toString().padStart(2, '0')}s` : `${m}m`
+  // Zero time is “0m”, never “0s” (home gallery was showing “0S TODAY”).
+  if (totalSec <= 0) return '0m'
   return `${s}s`
 }
 

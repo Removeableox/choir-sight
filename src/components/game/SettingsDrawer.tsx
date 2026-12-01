@@ -43,8 +43,8 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
   const [customGoal, setCustomGoal] = useState(String(props.dailyGoalMinutes ?? 10))
 
   return (
-    <div className="drawer-backdrop" data-testid="settings-drawer">
-      <aside className="drawer panel-game" role="dialog" aria-label="Settings">
+    <div className="modal-backdrop" data-testid="settings-drawer">
+      <div className="modal-card panel-game settings-card" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="modal-head">
           <h2>Settings</h2>
           <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close settings">
@@ -269,7 +269,7 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
             </div>
           )}
         </div>
-      </aside>
+      </div>
     </div>
   )
 }

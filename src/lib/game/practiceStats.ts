@@ -434,8 +434,7 @@ export function bucketByMonth(
   byDay: Record<string, number>,
 ): PracticeDayPoint[] {
   if (!rangeKeys.length) return []
-  const years = new Set(rangeKeys.map((k) => k.slice(0, 4)))
-  const crossYear = years.size > 1
+  // Always use Dec '25 style so a lone “Dec” never reads as incomplete on phone.
   const months: PracticeDayPoint[] = []
   let keys: string[] = []
   let cur = monthKey(rangeKeys[0]!)
@@ -448,7 +447,7 @@ export function bucketByMonth(
       dateKey: start,
       endDateKey: end,
       ms: sumPracticeMs(byDay, keys),
-      label: crossYear ? formatMonthYearLabel(start) : formatMonthLabel(start),
+      label: formatMonthYearLabel(start),
       weekday: dateKeyWeekday(start),
       bucket: 'month',
     })
@@ -491,16 +490,16 @@ export function bucketByWeek(
 }
 
 export function calendarRangeHint(range: StatsRange): string {
-  if (range === 'week') return 'Last 7 days — darker green means more minutes.'
-  if (range === 'month') return 'Last 30 days on the calendar.'
-  if (range === 'year') return 'Last 365 days — scroll sideways if needed.'
-  return 'Every day with history — darker green means more minutes.'
+  if (range === 'week') return 'Last 7 days — brighter green means more minutes.'
+  if (range === 'month') return 'Last 30 days — brighter green means more minutes.'
+  if (range === 'year') return 'Last 365 days — scroll sideways if needed. Brighter green means more minutes.'
+  return 'Every day with history — brighter green means more minutes.'
 }
 
 /**
  * GitHub-style month labels above heatmap week columns.
  * Label the week that contains the 1st; skip if previous label was under 2 weeks away.
- * If the range starts mid-month, label week 0 for that opening month.
+ * If the range starts mid-week / mid-month, still label the first in-range column.
  */
 export function heatmapMonthLabels(weeks: HeatmapCell[][]): string[] {
   const labels = weeks.map(() => '')
@@ -508,21 +507,23 @@ export function heatmapMonthLabels(weeks: HeatmapCell[][]): string[] {
 
   let lastLabeled = -99
   weeks.forEach((week, wi) => {
-    const day1 = week.find((c) => Number(c.dateKey.slice(8, 10)) === 1)
+    // Only the 1st that is actually in the selected range (ignore Sunday pad cells).
+    const day1 = week.find((c) => c.inRange && Number(c.dateKey.slice(8, 10)) === 1)
     if (!day1) return
     if (wi - lastLabeled < 2) return
     labels[wi] = formatMonthLabel(day1.dateKey)
     lastLabeled = wi
   })
 
-  const first = weeks[0]!.find((c) => c.inRange) ?? weeks[0]![0]!
-  const openingMonth = monthKey(first.dateKey)
-  const openingMarked = weeks.some((week, wi) => {
-    if (!labels[wi]) return false
-    return week.some((c) => monthKey(c.dateKey) === openingMonth)
-  })
-  if (!openingMarked && !labels[0] && !labels[1]) {
-    labels[0] = formatMonthLabel(first.dateKey)
+  const firstWeekIdx = weeks.findIndex((w) => w.some((c) => c.inRange))
+  if (firstWeekIdx >= 0 && !labels[firstWeekIdx]) {
+    const cell = weeks[firstWeekIdx]!.find((c) => c.inRange)!
+    labels[firstWeekIdx] = formatMonthLabel(cell.dateKey)
+    // Avoid back-to-back duplicate month names when the 1st falls in the next column.
+    if (labels[firstWeekIdx + 1] === labels[firstWeekIdx]) {
+      labels[firstWeekIdx + 1] = ''
+      lastLabeled = firstWeekIdx
+    }
   }
 
   return labels

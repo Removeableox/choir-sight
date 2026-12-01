@@ -73,8 +73,8 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
   }
 
   return (
-    <div className="drawer-backdrop" data-testid="auth-modal">
-      <aside className="drawer panel-game" role="dialog" aria-label="Sign in">
+    <div className="modal-backdrop" data-testid="auth-modal">
+      <div className="modal-card panel-game auth-card" role="dialog" aria-modal="true" aria-label="Sign in">
         <div className="modal-head">
           <h2>Sign in</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close sign in">
@@ -161,7 +161,7 @@ export function AuthModal({ onClose, onToast }: AuthModalProps) {
             <p className="settings-hint">Guest progress is saved on first sign-in.</p>
           )}
         </div>
-      </aside>
+      </div>
     </div>
   )
 }

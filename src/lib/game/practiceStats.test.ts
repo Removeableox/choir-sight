@@ -257,11 +257,31 @@ describe('practice bar aggregation', () => {
     void keys
   })
 
+  it('labels the first in-range All column when history starts mid-week', () => {
+    const today = '2026-12-01'
+    // Wednesday start → Sunday pad before it
+    const first = '2026-01-07'
+    const byDay: Record<string, number> = { [first]: 120_000, [today]: 60_000 }
+    const summary = buildPracticeStats({
+      practiceByDay: byDay,
+      practiceMsAllTime: 180_000,
+      dailyGoalMinutes: 10,
+      dailyStreak: 1,
+      range: 'all',
+      today,
+    })
+    const labels = heatmapMonthLabels(summary.heatmapWeeks)
+    const firstWeekIdx = summary.heatmapWeeks.findIndex((w) => w.some((c) => c.inRange))
+    expect(firstWeekIdx).toBeGreaterThanOrEqual(0)
+    expect(labels[firstWeekIdx]).toBe('Jan')
+  })
+
   it('formats whole minutes without trailing 00s', () => {
     expect(formatPracticeDuration(37 * 60_000)).toBe('37m')
     expect(formatPracticeDuration(46 * 60_000)).toBe('46m')
     expect(formatPracticeDuration(5 * 3600_000 + 31 * 60_000)).toBe('5h 31m')
     expect(formatPracticeDuration(90_000)).toBe('1m 30s')
+    expect(formatPracticeDuration(0)).toBe('0m')
   })
 
   it('All with long history buckets by month and preserves totals', () => {
@@ -269,8 +289,8 @@ describe('practice bar aggregation', () => {
     const keys = rangeDateKeys('year', today) // 365 keys stands in for a long All
     const byDay: Record<string, number> = { [today]: 900_000, '2026-06-01': 300_000 }
     const months = bucketByMonth(keys, byDay)
-    expect(months.some((m) => m.label.startsWith('Nov'))).toBe(true)
-    expect(months.some((m) => m.label.startsWith('Jun'))).toBe(true)
+    expect(months.some((m) => m.label === "Nov '26")).toBe(true)
+    expect(months.some((m) => m.label === "Jun '26")).toBe(true)
     expect(months.reduce((s, b) => s + b.ms, 0)).toBe(1_200_000)
   })
 
