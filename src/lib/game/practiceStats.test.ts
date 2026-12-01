@@ -11,9 +11,12 @@ import {
   buildPracticeStats,
   bucketByMonth,
   consecutiveStreaksFromDays,
+  formatMonthYearLabel,
+  heatmapMonthLabels,
   heatLevel,
   rangeDateKeys,
 } from './practiceStats'
+import { formatPracticeDuration } from './practiceTime'
 
 describe('practice category attribution', () => {
   it('maps play modes to categories and leaves unknown as other', () => {
@@ -197,7 +200,7 @@ describe('practice bar aggregation', () => {
   })
 
   it('uses sparse day labels for month so text does not smear', () => {
-    const today = '2026-11-30'
+    const today = '2026-12-01'
     const keys = rangeDateKeys('month', today)
     const series = buildBarSeries('month', keys, {})
     expect(series).toHaveLength(30)
@@ -205,11 +208,18 @@ describe('practice bar aggregation', () => {
     expect(labeled.length).toBeGreaterThan(4)
     expect(labeled.length).toBeLessThan(20)
     expect(labeled.some((b) => /[A-Za-z]/.test(b.label))).toBe(true)
+    // "30" must not sit beside "Dec 1" (was reading as "30De" on phone)
+    const dec1 = series.findIndex((b) => b.dateKey === '2026-12-01')
+    expect(dec1).toBeGreaterThan(0)
+    expect(series[dec1]!.label).toBe('Dec')
+    expect(series[dec1 - 1]!.label).toBe('')
     expect(series.reduce((s, b) => s + b.ms, 0)).toBe(0)
   })
 
-  it('aggregates year to one bar per calendar month with short unique labels', () => {
-    const today = '2026-11-30'
+  it('aggregates year to one bar per calendar month with Dec \'25 style labels', () => {
+    expect(formatMonthYearLabel('2025-12-01')).toBe("Dec '25")
+    expect(formatMonthYearLabel('2026-01-15')).toBe("Jan '26")
+    const today = '2026-12-01'
     const keys = rangeDateKeys('year', today)
     const byDay: Record<string, number> = {}
     for (const k of keys) {
@@ -219,12 +229,39 @@ describe('practice bar aggregation', () => {
     expect(series.length).toBeGreaterThanOrEqual(12)
     expect(series.length).toBeLessThanOrEqual(13)
     expect(series.every((b) => b.bucket === 'month')).toBe(true)
-    // Rolling year crosses Dec→Jan, so labels include a year mark ("Dec ’25") — still unique, never a smear.
-    expect(series.every((b) => /^[A-Z][a-z]{2}\d{2}$/.test(b.label) || /^[A-Z][a-z]{2}$/.test(b.label))).toBe(
-      true,
-    )
+    expect(series.every((b) => /^[A-Z][a-z]{2} '\d{2}$/.test(b.label))).toBe(true)
     expect(new Set(series.map((b) => b.label)).size).toBe(series.length)
     expect(series.reduce((s, b) => s + b.ms, 0)).toBe(Object.values(byDay).reduce((a, b) => a + b, 0))
+  })
+
+  it('adds non-colliding month names above year heatmap columns', () => {
+    const today = '2026-12-01'
+    const keys = rangeDateKeys('year', today)
+    const summary = buildPracticeStats({
+      practiceByDay: { [today]: 60_000 },
+      practiceMsAllTime: 60_000,
+      dailyGoalMinutes: 10,
+      dailyStreak: 1,
+      range: 'year',
+      today,
+    })
+    const labels = heatmapMonthLabels(summary.heatmapWeeks)
+    expect(labels).toHaveLength(summary.heatmapWeeks.length)
+    const named = labels.filter(Boolean)
+    expect(named.length).toBeGreaterThan(8)
+    expect(named.every((l) => /^[A-Z][a-z]{2}$/.test(l))).toBe(true)
+    // No two labels on adjacent weeks
+    for (let i = 1; i < labels.length; i++) {
+      if (labels[i] && labels[i - 1]) expect.fail(`adjacent month labels at ${i - 1}/${i}`)
+    }
+    void keys
+  })
+
+  it('formats whole minutes without trailing 00s', () => {
+    expect(formatPracticeDuration(37 * 60_000)).toBe('37m')
+    expect(formatPracticeDuration(46 * 60_000)).toBe('46m')
+    expect(formatPracticeDuration(5 * 3600_000 + 31 * 60_000)).toBe('5h 31m')
+    expect(formatPracticeDuration(90_000)).toBe('1m 30s')
   })
 
   it('All with long history buckets by month and preserves totals', () => {

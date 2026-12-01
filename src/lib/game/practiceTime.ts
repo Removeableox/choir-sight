@@ -96,8 +96,9 @@ export function formatPracticeDuration(ms: number): string {
   const h = Math.floor(totalSec / 3600)
   const m = Math.floor((totalSec % 3600) / 60)
   const s = totalSec % 60
-  if (h > 0) return `${h}h ${m}m`
-  if (m > 0) return `${m}m ${s.toString().padStart(2, '0')}s`
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
+  // Skip “00s” — whole minutes read as “37m”, not “37m 00s”.
+  if (m > 0) return s > 0 ? `${m}m ${s.toString().padStart(2, '0')}s` : `${m}m`
   return `${s}s`
 }
 

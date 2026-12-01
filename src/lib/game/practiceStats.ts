@@ -97,8 +97,8 @@ export function formatDayOfMonth(dateKey: string): string {
 }
 
 /**
- * Compact month tick for long charts that may cross years ("Dec25", "Jan26").
- * Short enough that ~13 Year bars fit on a phone without a label smear.
+ * Unambiguous month+year tick for Year/All charts ("Dec '25", "Jan '26").
+ * Apostrophe year so it never reads as a calendar day (Dec25 ≠ Dec 25).
  */
 export function formatMonthYearLabel(dateKey: string): string {
   const [y, m] = dateKey.split('-').map(Number)
@@ -106,7 +106,7 @@ export function formatMonthYearLabel(dateKey: string): string {
     month: 'short',
     timeZone: 'UTC',
   })
-  return `${mon}${String(y!).slice(2)}`
+  return `${mon} '${String(y!).slice(2)}`
 }
 
 export function monthKey(dateKey: string): string {
@@ -397,13 +397,19 @@ export function buildBarSeries(
   if (range === 'month' || (range === 'all' && rangeKeys.length <= 45)) {
     return rangeKeys.map((dateKey, i) => {
       const prev = rangeKeys[i - 1]
+      const next = rangeKeys[i + 1]
       const monthStart = !prev || monthKey(prev) !== monthKey(dateKey)
+      const nextIsMonthStart = Boolean(next && monthKey(next) !== monthKey(dateKey))
       const dayNum = Number(dateKey.slice(8, 10))
-      // Sparse labels: month tick on first day of each month in range, else every 5th day + ends.
+      // Sparse labels: month tick on first of each month; every 5th day otherwise.
+      // Drop the day-of-month tick when the next bar is a month boundary (avoids "30De").
+      // Month-boundary ticks use "Dec" (not "Dec 1") so the last column isn't clipped on phones.
       let label = ''
       if (monthStart) {
-        label = `${formatMonthLabel(dateKey)} ${dayNum}`
-      } else if (i === rangeKeys.length - 1 || dayNum % 5 === 0) {
+        label = i === 0 ? `${formatMonthLabel(dateKey)} ${dayNum}` : formatMonthLabel(dateKey)
+      } else if (i === rangeKeys.length - 1) {
+        label = formatDayOfMonth(dateKey)
+      } else if (dayNum % 5 === 0 && !nextIsMonthStart) {
         label = formatDayOfMonth(dateKey)
       }
       return {
@@ -489,4 +495,35 @@ export function calendarRangeHint(range: StatsRange): string {
   if (range === 'month') return 'Last 30 days on the calendar.'
   if (range === 'year') return 'Last 365 days — scroll sideways if needed.'
   return 'Every day with history — darker green means more minutes.'
+}
+
+/**
+ * GitHub-style month labels above heatmap week columns.
+ * Label the week that contains the 1st; skip if previous label was under 2 weeks away.
+ * If the range starts mid-month, label week 0 for that opening month.
+ */
+export function heatmapMonthLabels(weeks: HeatmapCell[][]): string[] {
+  const labels = weeks.map(() => '')
+  if (!weeks.length) return labels
+
+  let lastLabeled = -99
+  weeks.forEach((week, wi) => {
+    const day1 = week.find((c) => Number(c.dateKey.slice(8, 10)) === 1)
+    if (!day1) return
+    if (wi - lastLabeled < 2) return
+    labels[wi] = formatMonthLabel(day1.dateKey)
+    lastLabeled = wi
+  })
+
+  const first = weeks[0]!.find((c) => c.inRange) ?? weeks[0]![0]!
+  const openingMonth = monthKey(first.dateKey)
+  const openingMarked = weeks.some((week, wi) => {
+    if (!labels[wi]) return false
+    return week.some((c) => monthKey(c.dateKey) === openingMonth)
+  })
+  if (!openingMarked && !labels[0] && !labels[1]) {
+    labels[0] = formatMonthLabel(first.dateKey)
+  }
+
+  return labels
 }
