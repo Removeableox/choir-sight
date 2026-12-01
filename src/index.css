@@ -94,7 +94,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 0;
+  /* Keep the sheet card from collapsing/growing when the mic panel swaps. */
+  min-height: 13.5rem;
   padding: 0.55rem 0.45rem 0.75rem;
   overflow: visible;
 }
@@ -863,8 +864,19 @@ body {
 }
 
 .mic-pad {
-  min-height: 8rem;
+  /* Tall enough for PitchMeter + reserved status so Enable → Listening does not reflow the staff card. */
+  min-height: 15.5rem;
   align-self: start;
+}
+
+.pitch-meter-status {
+  min-height: 2.85rem;
+  display: grid;
+  align-content: start;
+}
+
+.play-frame {
+  scrollbar-gutter: stable;
 }
 
 .mic-cta {

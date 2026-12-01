@@ -108,30 +108,33 @@ export function PitchMeter({
         />
       </div>
 
-      {status === 'octaveSlip' && coaching && (
-        <p
-          className="rounded-md bg-[var(--amber-soft)] px-3 py-2 text-sm text-[var(--amber-ink)]"
-          role="status"
-          data-testid="octave-coaching"
-        >
-          {coaching}
-        </p>
-      )}
-      {status === 'locked' && (
-        <p className="text-sm font-medium text-[var(--emerald)]" role="status" data-testid="locked-in">
-          Locked in · {targetName}
-        </p>
-      )}
-      {status === 'holding' && (
-        <p className="text-sm font-medium text-[var(--cyan)]" role="status" data-testid="holding-pitch">
-          Holding… keep it steady
-        </p>
-      )}
-      {status === 'listening' && micActive && (
-        <p className="text-sm text-[var(--ink-dim)]" role="status" data-testid="listening-status">
-          Listening for your pitch
-        </p>
-      )}
+      {/* Reserved slot so coaching / locked / listening lines never grow the mic card. */}
+      <div className="pitch-meter-status" aria-live="polite">
+        {status === 'octaveSlip' && coaching ? (
+          <p
+            className="rounded-md bg-[var(--amber-soft)] px-3 py-2 text-sm text-[var(--amber-ink)]"
+            role="status"
+            data-testid="octave-coaching"
+          >
+            {coaching}
+          </p>
+        ) : null}
+        {status === 'locked' ? (
+          <p className="text-sm font-medium text-[var(--emerald)]" role="status" data-testid="locked-in">
+            Locked in · {targetName}
+          </p>
+        ) : null}
+        {status === 'holding' ? (
+          <p className="text-sm font-medium text-[var(--cyan)]" role="status" data-testid="holding-pitch">
+            Holding… keep it steady
+          </p>
+        ) : null}
+        {status === 'listening' && micActive ? (
+          <p className="text-sm text-[var(--ink-dim)]" role="status" data-testid="listening-status">
+            Listening for your pitch
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

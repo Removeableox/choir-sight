@@ -53,6 +53,17 @@ export function targetLineSpacing(availWidth: number): number {
   return 10
 }
 
+/** Fixed vertical crop around the five-line staff — never depends on getBBox. */
+export function staffViewBoxVertical(staveY: number): { vbY: number; vbH: number } {
+  const staffTop = staveY
+  const staffBot = staveY + VF_STAFF_SPAN
+  // Ledger room + stem room, identical on every draw so mic/UI reflows cannot rescale.
+  const padY = VF_LEDGER_ROOM + VF_LINE_SPACING * 6
+  const vbY = staffTop - padY
+  const vbH = staffBot + padY - vbY
+  return { vbY, vbH }
+}
+
 export function StaffNotation({
   pitches,
   clef,
@@ -66,12 +77,20 @@ export function StaffNotation({
   const hostRef = useRef<HTMLDivElement>(null)
   const [availWidth, setAvailWidth] = useState(0)
 
+  // Content fingerprints — parent re-renders (mic permission, pitch meter) must not
+  // redraw VexFlow just because `pitches` / `highlights` are new array identities.
+  const pitchKey = pitches.map((p) => p.midi).join(',')
+  const highlightKey = (highlights ?? []).join(',')
+  const keySig = `${keyDef.id}:${keyDef.accidentals.length}`
+
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
     const update = () => {
       const w = el.clientWidth
-      if (w > 0) setAvailWidth(w)
+      if (w <= 0) return
+      // Ignore scrollbar / sub-pixel jitter so listening UI cannot shrink the staff.
+      setAvailWidth((prev) => (prev > 0 && Math.abs(prev - w) < 2 ? prev : w))
     }
     update()
     const ro = new ResizeObserver(update)
@@ -94,10 +113,9 @@ export function StaffNotation({
       const scale = spacingPx / VF_LINE_SPACING
       const logicalW = Math.max(160, Math.round(cssW / scale))
 
-      // Tall canvas first so down-stems / low ledgers are actually drawn (not clipped
-      // by the SVG viewport) before we crop with getBBox.
+      // Tall canvas so stems/ledgers paint; final crop is deterministic (not getBBox).
       const staveY = Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 4) // ~65
-      const canvasH = staveY + VF_STAFF_SPAN + Math.ceil(VF_LINE_SPACING * 14) // room for long stems
+      const canvasH = staveY + VF_STAFF_SPAN + Math.ceil(VF_LINE_SPACING * 14)
 
       host.innerHTML = ''
       host.style.maxWidth = '100%'
@@ -123,7 +141,6 @@ export function StaffNotation({
       stave.setStyle({ strokeStyle: '#2a2a28', fillStyle: '#2a2a28' })
       stave.setContext(context).draw()
 
-      const drawnNotes: InstanceType<typeof StaveNote>[] = []
       if (pitches.length > 0) {
         const notes = pitches.map((p, i) => {
           const key = pitchToVexKey(p, clef, keyDef)
@@ -162,80 +179,14 @@ export function StaffNotation({
         voice.addTickables(notes)
         new Formatter().joinVoices([voice]).format([voice], noteArea)
         voice.draw(context, stave)
-        drawnNotes.push(...notes)
       }
 
-      // Real bounds from VexFlow + SVG getBBox (clefs, ledgers, stems, noteheads)
-      const pad = 10
-      let minX = 0
-      let minY = 0
-      let maxX = logicalW
-      let maxY = canvasH
-
-      const absorb = (bb: { getX(): number; getY(): number; getW(): number; getH(): number } | null | undefined) => {
-        if (!bb) return
-        minX = Math.min(minX, bb.getX())
-        minY = Math.min(minY, bb.getY())
-        maxX = Math.max(maxX, bb.getX() + bb.getW())
-        maxY = Math.max(maxY, bb.getY() + bb.getH())
-      }
-
-      try {
-        // Reset to stave first, then expand
-        const sb = stave.getBoundingBox?.()
-        if (sb) {
-          minX = sb.getX()
-          minY = sb.getY()
-          maxX = sb.getX() + sb.getW()
-          maxY = sb.getY() + sb.getH()
-        }
-        for (const n of drawnNotes) absorb(n.getBoundingBox?.())
-      } catch {
-        /* fall through to SVG bbox */
-      }
-
-      const svgEl = host.querySelector('svg')
-      if (svgEl) {
-        try {
-          const gb = svgEl.getBBox()
-          if (gb.width > 0 && gb.height > 0) {
-            minX = Math.min(minX, gb.x)
-            minY = Math.min(minY, gb.y)
-            maxX = Math.max(maxX, gb.x + gb.width)
-            maxY = Math.max(maxY, gb.y + gb.height)
-          }
-        } catch {
-          /* getBBox can throw if not in DOM */
-        }
-      }
-
-      // Ensure at least ±2.5 spaces around the five-line staff itself,
-      // plus extra stem room so CSS height matches painted ink.
-      const staffTop = staveY
-      const staffBot = staveY + VF_STAFF_SPAN
-      const stemRoom = VF_LINE_SPACING * 6
-      minY = Math.min(minY, staffTop - VF_LEDGER_ROOM - stemRoom * 0.35)
-      maxY = Math.max(maxY, staffBot + VF_LEDGER_ROOM + stemRoom)
-
-      // Prefer SVG getBBox again after notes exist (includes stems/ledgers).
-      if (svgEl) {
-        try {
-          const gb2 = svgEl.getBBox()
-          if (gb2.width > 0 && gb2.height > 0) {
-            minX = Math.min(minX, gb2.x)
-            minY = Math.min(minY, gb2.y)
-            maxX = Math.max(maxX, gb2.x + gb2.width)
-            maxY = Math.max(maxY, gb2.y + gb2.height)
-          }
-        } catch {
-          /* ignore */
-        }
-      }
-
-      const vbX = minX - pad
-      const vbY = minY - pad
-      const vbW = Math.max(40, maxX - minX + pad * 2)
-      const vbH = Math.max(40, maxY - minY + pad * 2)
+      // Deterministic crop: fixed vertical band; full stave width horizontally.
+      // getBBox was changing between mic idle → listening redraws and rescaled the staff.
+      const padX = 10
+      const { vbY, vbH } = staffViewBoxVertical(staveY)
+      const vbX = 0 - padX
+      const vbW = logicalW + padX * 2
 
       host.dataset.lineSpacing = String(spacingPx)
       host.dataset.staffSpan = String(VF_STAFF_SPAN * scale)
@@ -248,7 +199,8 @@ export function StaffNotation({
     return () => {
       cancelled = true
     }
-  }, [availWidth, pitches, clef, keyDef, activeIndex, highlights, layout])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pitchKey/highlightKey/keySig stabilize array props
+  }, [availWidth, pitchKey, clef, keySig, activeIndex, highlightKey, layout])
 
   return (
     <div

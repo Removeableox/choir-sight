@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { staffCssWidth, targetLineSpacing, VF_LINE_SPACING } from './StaffNotation'
+import {
+  staffCssWidth,
+  staffViewBoxVertical,
+  targetLineSpacing,
+  VF_LINE_SPACING,
+  VF_LEDGER_ROOM,
+  VF_STAFF_SPAN,
+} from './StaffNotation'
 
 describe('staff sizing helpers', () => {
   it('sizes single-note staff to ~60% with a 420px desktop floor', () => {
@@ -19,5 +26,17 @@ describe('staff sizing helpers', () => {
     expect(targetLineSpacing(1280)).toBeLessThanOrEqual(18)
     expect(targetLineSpacing(375)).toBeGreaterThanOrEqual(9)
     expect(VF_LINE_SPACING).toBe(10)
+  })
+
+  it('uses a deterministic vertical viewBox so redraws cannot rescale the staff', () => {
+    const staveY = Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 4)
+    const a = staffViewBoxVertical(staveY)
+    const b = staffViewBoxVertical(staveY)
+    expect(a).toEqual(b)
+    expect(a.vbH).toBeGreaterThan(VF_STAFF_SPAN + VF_LEDGER_ROOM * 2)
+    // Same css width + same vb → identical CSS height every time
+    const cssW = 632
+    const cssH = Math.round(a.vbH * (cssW / 420))
+    expect(Math.round(b.vbH * (cssW / 420))).toBe(cssH)
   })
 })
