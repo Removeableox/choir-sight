@@ -17,15 +17,15 @@ const minimal = process.env.CHOIR_SIGHT_OMR_MINIMAL === '1'
 
 /** Paths from homr-web README / manifest (sha256/filename). */
 const ALL = [
-  // WebGPU fp16
-  ['60f495496cb41473c0521d0811d8f44b9d5cff892d287974a8aebb3eaee2fa83', 'segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f_fp16.onnx', 'homr-fp16'],
-  ['9db62d5a6a13c8df2df321af3bcf72c7f81a95d4f876d4f0c202b28f8658087e', 'encoder_pytorch_model_396-f6feedb42ff90087d898b0941a55d040fa6b2903_fp16.onnx', 'homr-fp16'],
+  // WebGPU fp16 (zip assets on liebharc/homr onnx_checkpoints)
+  ['60f495496cb41473c0521d0811d8f44b9d5cff892d287974a8aebb3eaee2fa83', 'segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f_fp16.onnx', 'homr-zip'],
+  ['9db62d5a6a13c8df2df321af3bcf72c7f81a95d4f876d4f0c202b28f8658087e', 'encoder_pytorch_model_396-f6feedb42ff90087d898b0941a55d040fa6b2903_fp16.onnx', 'homr-zip'],
   // WASM fp32
   ['6ed36640db4ef5d223098b6d5efe4eda97c66b24a2c72faab8a018c749003a8d', 'segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.onnx', 'homr-zip'],
   ['4c16df852b3789f2676b0d49f0545dab0740e4005f7b472c5252add642f5d5eb', 'encoder_pytorch_model_396-f6feedb42ff90087d898b0941a55d040fa6b2903.onnx', 'homr-zip'],
   // Shared decoder
   ['3e10fd5ae52d0b86792721922fcd954c283a7ed365de7446425bdabe38f3e57d', 'decoder_pytorch_model_396-f6feedb42ff90087d898b0941a55d040fa6b2903.onnx', 'homr-zip'],
-  // WebGPU decoder re-export
+  // WebGPU decoder re-export (homr-web models release)
   ['253172b02c50883e3f41beb6e842cf707596de8b2f7497a52ed7a01b3f76a27a', 'decoder_pytorch_model_396-f6feedb42ff90087d898b0941a55d040fa6b2903_web_fp16.onnx', 'homr-web-release'],
 ]
 
@@ -82,15 +82,8 @@ async function ensure(hash, file, kind) {
     await download(zipUrl, zipPath)
     const { execFileSync } = await import('node:child_process')
     execFileSync('unzip', ['-o', '-j', zipPath, file, '-d', dir], { stdio: 'pipe' })
-    const { unlinkSync, renameSync } = await import('node:fs')
+    const { unlinkSync } = await import('node:fs')
     unlinkSync(zipPath)
-    if (existsSync(join(dir, file)) && join(dir, file) !== dest) {
-      /* unzip wrote to dest already when -d dir */
-    }
-  } else if (kind === 'homr-fp16') {
-    await download(`${HOMR}/${file}`, scratch)
-    const { renameSync } = await import('node:fs')
-    renameSync(scratch, dest)
   } else if (kind === 'homr-web-release') {
     await download(`${HOMR_WEB}/${file}`, scratch)
     const { renameSync } = await import('node:fs')
