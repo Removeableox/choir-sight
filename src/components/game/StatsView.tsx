@@ -14,6 +14,8 @@ import {
   PRACTICE_CATEGORY_COLORS,
   PRACTICE_CATEGORY_LABELS,
   buildPracticeStats,
+  calendarRangeHint,
+  dateKeyWeekday,
   formatDayLabel,
   formatPracticeDuration,
   formatPracticeMinutes,
@@ -199,24 +201,35 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
             <div className="stats-section-head">
               <h2>Practice time</h2>
               <p className="settings-hint">
-                Today {formatPracticeMinutes(stats.todayMs)} · Week{' '}
-                {formatPracticeMinutes(stats.weekMs)} · Month{' '}
-                {formatPracticeMinutes(stats.monthMs)}
+                {range === 'year' || (range === 'all' && (stats.barSeries[0]?.bucket === 'month'))
+                  ? 'Monthly totals · daily detail is on the calendar below'
+                  : range === 'month'
+                    ? 'Each bar is one day'
+                    : `Today ${formatPracticeMinutes(stats.todayMs)} · Week ${formatPracticeMinutes(stats.weekMs)} · Month ${formatPracticeMinutes(stats.monthMs)}`}
               </p>
             </div>
-            <div className="practice-bar-chart" role="img" aria-label="Practice time bar chart">
+            <div
+              className={`practice-bar-chart practice-bar-chart--${range}`}
+              role="img"
+              aria-label="Practice time bar chart"
+              data-bucket={stats.barSeries[0]?.bucket ?? 'day'}
+            >
               {stats.barSeries.map((b) => {
                 const h = Math.max(b.ms > 0 ? 8 : 2, Math.round((b.ms / barMax) * 100))
+                const tipEnd = b.endDateKey && b.endDateKey !== b.dateKey ? `–${b.endDateKey}` : ''
                 return (
-                  <div key={b.dateKey} className="practice-bar-col">
+                  <div
+                    key={`${b.dateKey}:${b.endDateKey ?? ''}`}
+                    className={`practice-bar-col ${b.label ? 'has-label' : 'no-label'}`}
+                  >
                     <div className="practice-bar-track">
                       <div
                         className={`practice-bar-fill ${b.ms > 0 ? 'has-time' : ''}`}
                         style={{ height: `${h}%` }}
-                        title={`${b.dateKey}: ${formatPracticeDuration(b.ms)}`}
+                        title={`${b.dateKey}${tipEnd}: ${formatPracticeDuration(b.ms)}`}
                       />
                     </div>
-                    <span className="practice-bar-label">{b.label}</span>
+                    <span className="practice-bar-label">{b.label || '\u00a0'}</span>
                   </div>
                 )
               })}
@@ -228,37 +241,75 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
               <h2>
                 <CalendarDays size={16} /> Practice calendar
               </h2>
-              <p className="settings-hint">Darker green = more minutes that day.</p>
+              <p className="settings-hint">{calendarRangeHint(range)}</p>
             </div>
-            <div className="contrib-wrap">
-              <div className="contrib-grid" role="img" aria-label="Practice calendar heatmap">
-                {stats.heatmapWeeks.map((week, wi) => (
-                  <div key={wi} className="contrib-week">
-                    {week.map((cell) => (
+            {range === 'week' ? (
+              <div className="week-cal" data-testid="week-calendar">
+                <div className="week-cal-row" role="img" aria-label="Last 7 days practice calendar">
+                  {stats.heatmap.map((cell) => (
+                    <div key={cell.dateKey} className="week-cal-day">
+                      <span className="week-cal-dow">
+                        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dateKeyWeekday(cell.dateKey)]}
+                      </span>
                       <div
-                        key={cell.dateKey}
-                        className={`contrib-cell ${cell.inRange ? '' : 'out'}`}
-                        style={{ background: cell.inRange ? heatFill(cell.level) : 'transparent' }}
-                        title={
-                          cell.inRange
-                            ? `${formatDayLabel(cell.dateKey)} · ${formatPracticeDuration(cell.ms)}`
-                            : undefined
-                        }
+                        className="week-cal-cell"
+                        style={{ background: heatFill(cell.level) }}
+                        title={`${formatDayLabel(cell.dateKey)} · ${formatPracticeDuration(cell.ms)}`}
                         data-level={cell.level}
                         data-date={cell.dateKey}
                       />
+                      <span className="week-cal-date">{formatDayLabel(cell.dateKey)}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="contrib-legend" aria-hidden>
+                  <span>Less</span>
+                  {[0, 1, 2, 3, 4].map((l) => (
+                    <i key={l} style={{ background: heatFill(l as 0 | 1 | 2 | 3 | 4) }} />
+                  ))}
+                  <span>More</span>
+                </div>
+              </div>
+            ) : (
+              <div className={`contrib-wrap contrib-wrap--${range}`}>
+                <div className="contrib-board">
+                  <div className="contrib-dows" aria-hidden>
+                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+                      <span key={`${d}-${i}`}>{d}</span>
                     ))}
                   </div>
-                ))}
+                  <div className="contrib-grid" role="img" aria-label="Practice calendar heatmap">
+                    {stats.heatmapWeeks.map((week, wi) => (
+                      <div key={wi} className="contrib-week">
+                        {week.map((cell) => (
+                          <div
+                            key={cell.dateKey}
+                            className={`contrib-cell ${cell.inRange ? '' : 'out'}`}
+                            style={{
+                              background: cell.inRange ? heatFill(cell.level) : 'transparent',
+                            }}
+                            title={
+                              cell.inRange
+                                ? `${formatDayLabel(cell.dateKey)} · ${formatPracticeDuration(cell.ms)}`
+                                : undefined
+                            }
+                            data-level={cell.level}
+                            data-date={cell.dateKey}
+                          />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="contrib-legend" aria-hidden>
+                  <span>Less</span>
+                  {[0, 1, 2, 3, 4].map((l) => (
+                    <i key={l} style={{ background: heatFill(l as 0 | 1 | 2 | 3 | 4) }} />
+                  ))}
+                  <span>More</span>
+                </div>
               </div>
-              <div className="contrib-legend" aria-hidden>
-                <span>Less</span>
-                {[0, 1, 2, 3, 4].map((l) => (
-                  <i key={l} style={{ background: heatFill(l as 0 | 1 | 2 | 3 | 4) }} />
-                ))}
-                <span>More</span>
-              </div>
-            </div>
+            )}
           </section>
 
           <section className="panel-game stats-categories" data-testid="stats-categories">

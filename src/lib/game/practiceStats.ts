@@ -16,11 +16,17 @@ import {
 
 export type StatsRange = 'week' | 'month' | 'year' | 'all'
 
+export type BarBucket = 'day' | 'week' | 'month'
+
 export interface PracticeDayPoint {
   dateKey: string
   ms: number
+  /** Axis label; empty string = tick with no text (avoids smear). */
   label: string
   weekday: number
+  bucket?: BarBucket
+  /** Inclusive end day of an aggregated bar (same as dateKey for daily). */
+  endDateKey?: string
 }
 
 export interface HeatmapCell {
@@ -83,6 +89,28 @@ export function formatMonthLabel(dateKey: string): string {
     month: 'short',
     timeZone: 'UTC',
   })
+}
+
+/** Day-of-month number for dense 30-day charts ("1" … "31"). */
+export function formatDayOfMonth(dateKey: string): string {
+  return String(Number(dateKey.slice(8, 10)))
+}
+
+/**
+ * Compact month tick for long charts that may cross years ("Dec25", "Jan26").
+ * Short enough that ~13 Year bars fit on a phone without a label smear.
+ */
+export function formatMonthYearLabel(dateKey: string): string {
+  const [y, m] = dateKey.split('-').map(Number)
+  const mon = new Date(Date.UTC(y!, m! - 1, 1)).toLocaleDateString('en-US', {
+    month: 'short',
+    timeZone: 'UTC',
+  })
+  return `${mon}${String(y!).slice(2)}`
+}
+
+export function monthKey(dateKey: string): string {
+  return dateKey.slice(0, 7)
 }
 
 /** Inclusive range of local date keys for the switcher. */
@@ -291,18 +319,7 @@ export function buildPracticeStats(opts: {
     goalFromDays.longest,
   )
 
-  const barKeys =
-    opts.range === 'year' || (opts.range === 'all' && rangeKeys.length > 60)
-      ? bucketByWeek(rangeKeys, byDay)
-      : rangeKeys.map((dateKey) => ({
-          dateKey,
-          ms: byDay[dateKey] ?? 0,
-          label:
-            opts.range === 'week'
-              ? WEEKDAY_SHORT[dateKeyWeekday(dateKey)]!
-              : formatDayLabel(dateKey),
-          weekday: dateKeyWeekday(dateKey),
-        }))
+  const barKeys = buildBarSeries(opts.range, rangeKeys, byDay)
 
   const intensityMaxMs = Math.max(1, ...rangeKeys.map((k) => byDay[k] ?? 0), goalMs(opts.dailyGoalMinutes))
   const heatmap: HeatmapCell[] = rangeKeys.map((dateKey) => {
@@ -354,7 +371,97 @@ export function buildPracticeStats(opts: {
   }
 }
 
-function bucketByWeek(
+/**
+ * Practice-time chart series:
+ * - Week → 7 daily bars, weekday labels (Screen Time style)
+ * - Month → 30 daily bars, day numbers + month tick on boundaries (no collisions)
+ * - Year / long All → one bar per calendar month (Screen Time / Strava long-range)
+ * - Short All (≤45 days) → daily with the same month labeling as Month
+ */
+export function buildBarSeries(
+  range: StatsRange,
+  rangeKeys: string[],
+  byDay: Record<string, number>,
+): PracticeDayPoint[] {
+  if (range === 'week') {
+    return rangeKeys.map((dateKey) => ({
+      dateKey,
+      endDateKey: dateKey,
+      ms: byDay[dateKey] ?? 0,
+      label: WEEKDAY_SHORT[dateKeyWeekday(dateKey)]!,
+      weekday: dateKeyWeekday(dateKey),
+      bucket: 'day' as const,
+    }))
+  }
+
+  if (range === 'month' || (range === 'all' && rangeKeys.length <= 45)) {
+    return rangeKeys.map((dateKey, i) => {
+      const prev = rangeKeys[i - 1]
+      const monthStart = !prev || monthKey(prev) !== monthKey(dateKey)
+      const dayNum = Number(dateKey.slice(8, 10))
+      // Sparse labels: month tick on first day of each month in range, else every 5th day + ends.
+      let label = ''
+      if (monthStart) {
+        label = `${formatMonthLabel(dateKey)} ${dayNum}`
+      } else if (i === rangeKeys.length - 1 || dayNum % 5 === 0) {
+        label = formatDayOfMonth(dateKey)
+      }
+      return {
+        dateKey,
+        endDateKey: dateKey,
+        ms: byDay[dateKey] ?? 0,
+        label,
+        weekday: dateKeyWeekday(dateKey),
+        bucket: 'day' as const,
+      }
+    })
+  }
+
+  // Year, and All with a longer history → monthly bars.
+  return bucketByMonth(rangeKeys, byDay)
+}
+
+/** Sum practice into calendar months; one short label per bar. */
+export function bucketByMonth(
+  rangeKeys: string[],
+  byDay: Record<string, number>,
+): PracticeDayPoint[] {
+  if (!rangeKeys.length) return []
+  const years = new Set(rangeKeys.map((k) => k.slice(0, 4)))
+  const crossYear = years.size > 1
+  const months: PracticeDayPoint[] = []
+  let keys: string[] = []
+  let cur = monthKey(rangeKeys[0]!)
+
+  const flush = () => {
+    if (!keys.length) return
+    const start = keys[0]!
+    const end = keys[keys.length - 1]!
+    months.push({
+      dateKey: start,
+      endDateKey: end,
+      ms: sumPracticeMs(byDay, keys),
+      label: crossYear ? formatMonthYearLabel(start) : formatMonthLabel(start),
+      weekday: dateKeyWeekday(start),
+      bucket: 'month',
+    })
+    keys = []
+  }
+
+  for (const key of rangeKeys) {
+    const mk = monthKey(key)
+    if (mk !== cur) {
+      flush()
+      cur = mk
+    }
+    keys.push(key)
+  }
+  flush()
+  return months
+}
+
+/** @deprecated kept for tests that still import weekly bucketing helpers */
+export function bucketByWeek(
   rangeKeys: string[],
   byDay: Record<string, number>,
 ): PracticeDayPoint[] {
@@ -363,12 +470,22 @@ function bucketByWeek(
     const slice = rangeKeys.slice(i, i + 7)
     const ms = sumPracticeMs(byDay, slice)
     const start = slice[0]!
+    const end = slice[slice.length - 1]!
     weeks.push({
       dateKey: start,
+      endDateKey: end,
       ms,
       label: formatDayLabel(start),
       weekday: dateKeyWeekday(start),
+      bucket: 'week',
     })
   }
   return weeks
+}
+
+export function calendarRangeHint(range: StatsRange): string {
+  if (range === 'week') return 'Last 7 days — darker green means more minutes.'
+  if (range === 'month') return 'Last 30 days on the calendar.'
+  if (range === 'year') return 'Last 365 days — scroll sideways if needed.'
+  return 'Every day with history — darker green means more minutes.'
 }

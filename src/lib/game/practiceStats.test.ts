@@ -6,8 +6,10 @@ import {
 } from './practiceCategories'
 import { addLocalDays, applyPracticeChunk, localDateKey } from './practiceTime'
 import {
+  buildBarSeries,
   buildHeatmapWeeks,
   buildPracticeStats,
+  bucketByMonth,
   consecutiveStreaksFromDays,
   heatLevel,
   rangeDateKeys,
@@ -181,5 +183,82 @@ describe('localDateKey sanity for stats', () => {
     const key = localDateKey(new Date('2026-11-30T19:20:00-05:00'))
     expect(key).toBe('2026-11-30')
     expect(key).not.toMatch(/America|Toronto|UTC/i)
+  })
+})
+
+describe('practice bar aggregation', () => {
+  it('keeps week as 7 daily weekday bars', () => {
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('week', today)
+    const series = buildBarSeries('week', keys, { [today]: 120_000 })
+    expect(series).toHaveLength(7)
+    expect(series.every((b) => b.bucket === 'day')).toBe(true)
+    expect(series.map((b) => b.label)).toEqual(['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'])
+  })
+
+  it('uses sparse day labels for month so text does not smear', () => {
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('month', today)
+    const series = buildBarSeries('month', keys, {})
+    expect(series).toHaveLength(30)
+    const labeled = series.filter((b) => b.label)
+    expect(labeled.length).toBeGreaterThan(4)
+    expect(labeled.length).toBeLessThan(20)
+    expect(labeled.some((b) => /[A-Za-z]/.test(b.label))).toBe(true)
+    expect(series.reduce((s, b) => s + b.ms, 0)).toBe(0)
+  })
+
+  it('aggregates year to one bar per calendar month with short unique labels', () => {
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('year', today)
+    const byDay: Record<string, number> = {}
+    for (const k of keys) {
+      if (k.endsWith('-15')) byDay[k] = 600_000
+    }
+    const series = buildBarSeries('year', keys, byDay)
+    expect(series.length).toBeGreaterThanOrEqual(12)
+    expect(series.length).toBeLessThanOrEqual(13)
+    expect(series.every((b) => b.bucket === 'month')).toBe(true)
+    // Rolling year crosses Dec→Jan, so labels include a year mark ("Dec ’25") — still unique, never a smear.
+    expect(series.every((b) => /^[A-Z][a-z]{2}/.test(b.label))).toBe(true)
+    expect(new Set(series.map((b) => b.label)).size).toBe(series.length)
+    expect(series.reduce((s, b) => s + b.ms, 0)).toBe(Object.values(byDay).reduce((a, b) => a + b, 0))
+  })
+
+  it('All with long history buckets by month and preserves totals', () => {
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('year', today) // 365 keys stands in for a long All
+    const byDay: Record<string, number> = { [today]: 900_000, '2026-06-01': 300_000 }
+    const months = bucketByMonth(keys, byDay)
+    expect(months.some((m) => m.label.startsWith('Nov'))).toBe(true)
+    expect(months.some((m) => m.label.startsWith('Jun'))).toBe(true)
+    expect(months.reduce((s, b) => s + b.ms, 0)).toBe(1_200_000)
+  })
+
+  it('year category totals still sum to the range total', () => {
+    const today = '2026-11-30'
+    const keys = rangeDateKeys('year', today)
+    const byDay: Record<string, number> = {}
+    const catByDay: Record<string, Partial<ReturnType<typeof emptyPracticeByCategory>>> = {}
+    let total = 0
+    for (let i = 0; i < keys.length; i += 30) {
+      const k = keys[i]!
+      byDay[k] = 600_000
+      catByDay[k] = { daily: 600_000 }
+      total += 600_000
+    }
+    const summary = buildPracticeStats({
+      practiceByDay: byDay,
+      practiceMsAllTime: total,
+      practiceByCategory: { ...emptyPracticeByCategory(), daily: total },
+      practiceCategoryByDay: catByDay,
+      dailyGoalMinutes: 10,
+      dailyStreak: 1,
+      range: 'year',
+      today,
+    })
+    expect(summary.barSeries[0]?.bucket).toBe('month')
+    expect(summary.rangeTotalMs).toBe(total)
+    expect(summary.categories.reduce((s, c) => s + c.ms, 0)).toBe(total)
   })
 })
