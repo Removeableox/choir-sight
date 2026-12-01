@@ -28,9 +28,10 @@ Progress stays in this browser’s `localStorage` until you sign in (Settings �
 ### Practice time, daily goals & streaks
 
 - Only **active** practice counts (in a run, tab visible). Idle home, results screens, and hidden tabs do not.
-- Set a daily time goal on the home hub (5 / 10 / 15 / 20 min or custom). Streaks are consecutive local days you hit that goal.
+- Set a daily time goal on the home hub (5 / 10 / 15 / 20 min or custom). Streaks are consecutive days you hit that goal.
+- The shared calendar day for Daily Run seeds and streaks is **America/Toronto** (so the day does not flip at 7pm Eastern).
 - An existing activity streak is preserved when you update; from then on the time goal is required.
-- **Storage:** practice minutes, goal, and related counters live in the existing synced `progress` row — specifically inside the `mastery` JSON blob as `practiceSync`, plus `daily_streak` / `last_daily_date` columns already on the table. **No new Supabase migration is required.** RLS is unchanged.
+- **Storage:** practice minutes, goal, and related counters live in the existing synced `progress` row — specifically inside the `mastery` JSON blob as `practiceSync`, plus `daily_streak` / `last_daily_date` columns already on the table. **No new Supabase migration is required.** RLS is unchanged. `practiceSync` is stripped before mastery heatmap / Weak Spots / Stats.
 
 ## Modes
 
