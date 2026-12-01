@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { X } from 'lucide-react'
 import { SELECTABLE_KEYS, KEYS } from '../../lib/music/keys'
 import type { KeyId, ModeId, PartId } from '../../lib/music/types'
 import { PART_ORDER, PART_RANGE_HINTS, VOICE_PARTS } from '../../lib/music/parts'
 import { MicTestMeter } from './MicTestMeter'
+
+const GOAL_PRESETS = [5, 10, 15, 20]
 
 interface SettingsDrawerProps {
   distractor: boolean
@@ -29,12 +32,16 @@ interface SettingsDrawerProps {
   setPreferredPart?: (v: PartId) => void
   freePlay?: boolean
   allowChromatic: boolean
+  dailyGoalMinutes?: number
+  onSetDailyGoal?: (minutes: number) => void
   onResetProgress?: () => void
   onHelp?: () => void
   onClose: () => void
 }
 
 export function SettingsDrawer(props: SettingsDrawerProps) {
+  const [customGoal, setCustomGoal] = useState(String(props.dailyGoalMinutes ?? 10))
+
   return (
     <div className="drawer-backdrop" data-testid="settings-drawer">
       <aside className="drawer panel-game" role="dialog" aria-label="Settings">
@@ -65,6 +72,57 @@ export function SettingsDrawer(props: SettingsDrawerProps) {
           )}
           {props.preferredPart && (
             <p className="settings-hint">{PART_RANGE_HINTS[props.preferredPart]}</p>
+          )}
+
+          {props.onSetDailyGoal && (
+            <div className="goal-editor settings-goal" data-testid="daily-goal-settings">
+              <p className="goal-editor-label">Daily practice goal</p>
+              <p className="settings-hint">
+                Streaks count days you hit this time goal. Changing it mid-day keeps today’s practice.
+              </p>
+              <div className="goal-presets">
+                {GOAL_PRESETS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`btn-game btn-slim ${(props.dailyGoalMinutes ?? 10) === m ? 'primary' : ''}`}
+                    data-testid={`goal-preset-${m}`}
+                    onClick={() => {
+                      props.onSetDailyGoal?.(m)
+                      setCustomGoal(String(m))
+                    }}
+                  >
+                    {m} min
+                  </button>
+                ))}
+              </div>
+              <label className="goal-custom">
+                <span>Custom (minutes)</span>
+                <div className="goal-custom-row">
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={customGoal}
+                    onChange={(e) => setCustomGoal(e.target.value)}
+                    data-testid="goal-custom-input"
+                    aria-label="Custom daily goal in minutes"
+                  />
+                  <button
+                    type="button"
+                    className="btn-game primary btn-slim"
+                    data-testid="edit-daily-goal"
+                    onClick={() => {
+                      const n = Number(customGoal)
+                      if (!Number.isFinite(n) || n < 1) return
+                      props.onSetDailyGoal?.(Math.round(n))
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </label>
+            </div>
           )}
 
           <MicTestMeter />

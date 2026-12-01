@@ -333,7 +333,6 @@ export default function App() {
             onToggleUnlockAll={game.toggleUnlockAll}
             onSignIn={() => setShowAuth(true)}
             onToast={pushToast}
-            onSetDailyGoal={game.setDailyGoalMinutes}
             onDismissGoalNotice={game.dismissGoalStreakNotice}
             goalJustReached={goalJustReached}
           />
@@ -599,6 +598,8 @@ export default function App() {
             game.run?.mode === 'free' ||
             !!getLevel(game.activeLevel?.id ?? 0)?.chromatic
           }
+          dailyGoalMinutes={game.progress.dailyGoalMinutes}
+          onSetDailyGoal={game.setDailyGoalMinutes}
           onResetProgress={game.resetProgress}
           onHelp={() => {
             game.setSettingsOpen(false)
