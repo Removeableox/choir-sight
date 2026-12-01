@@ -220,7 +220,9 @@ describe('practice bar aggregation', () => {
     expect(series.length).toBeLessThanOrEqual(13)
     expect(series.every((b) => b.bucket === 'month')).toBe(true)
     // Rolling year crosses Dec→Jan, so labels include a year mark ("Dec ’25") — still unique, never a smear.
-    expect(series.every((b) => /^[A-Z][a-z]{2}/.test(b.label))).toBe(true)
+    expect(series.every((b) => /^[A-Z][a-z]{2}\d{2}$/.test(b.label) || /^[A-Z][a-z]{2}$/.test(b.label))).toBe(
+      true,
+    )
     expect(new Set(series.map((b) => b.label)).size).toBe(series.length)
     expect(series.reduce((s, b) => s + b.ms, 0)).toBe(Object.values(byDay).reduce((a, b) => a + b, 0))
   })

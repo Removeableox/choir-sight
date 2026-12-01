@@ -1937,6 +1937,20 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* Phone: hide every other month tick so Dec25/Jan26 don't collide. */
+@media (max-width: 799px) {
+  .practice-bar-chart--year,
+  .practice-bar-chart--all {
+    overflow-x: hidden;
+  }
+
+  .practice-bar-chart--year .practice-bar-col:nth-child(even):not(:first-child):not(:last-child) .practice-bar-label,
+  .practice-bar-chart--all .practice-bar-col:nth-child(even):not(:first-child):not(:last-child) .practice-bar-label {
+    color: transparent;
+    user-select: none;
+  }
+}
+
 @media (min-width: 800px) {
   .practice-bar-chart--year .practice-bar-label,
   .practice-bar-chart--all .practice-bar-label {

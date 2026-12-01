@@ -418,6 +418,7 @@ export function buildBarSeries(
   }
 
   // Year, and All with a longer history → monthly bars.
+  // Mobile CSS hides every other label so ticks don't collide; desktop shows all.
   return bucketByMonth(rangeKeys, byDay)
 }
 
