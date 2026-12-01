@@ -15,12 +15,15 @@ export function ProfileChip({ onSignIn, onToast }: ProfileChipProps) {
 
   return (
     <div className="profile-wrap">
-      <SyncIndicator status={auth.syncStatus} detail={auth.syncDetail} />
+      {/* One account control: sync chip only when signed in (avoids Guest + Guest). */}
+      {auth.user ? (
+        <SyncIndicator status={auth.syncStatus} detail={auth.syncDetail} />
+      ) : null}
       <button
         type="button"
         className="profile-chip"
         data-testid="profile-chip"
-        aria-label={auth.user ? `Account ${auth.displayName}` : 'Sign in'}
+        aria-label={auth.user ? `Account ${auth.displayName}` : 'Sign in as guest — tap to create an account'}
         onClick={() => (auth.user ? setOpen((v) => !v) : onSignIn())}
       >
         <span className="profile-avatar" aria-hidden>

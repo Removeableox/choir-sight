@@ -343,9 +343,17 @@ body {
 .level-map-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.level-map-titles {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 12rem;
 }
 
 .level-map-head h2 {
@@ -354,6 +362,13 @@ body {
   gap: 0.4rem;
   margin: 0;
   font-size: 1.1rem;
+}
+
+.unlock-all-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.5rem;
 }
 
 .linkish {
@@ -371,6 +386,20 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 0.65rem;
+}
+
+@media (max-width: 480px) {
+  .level-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .level-tile strong {
+    font-size: 1rem;
+  }
+
+  .level-tile p {
+    font-size: 0.82rem;
+  }
 }
 
 .level-tile {
@@ -1885,17 +1914,66 @@ body {
   transition: width 0.45s ease;
 }
 
-.goal-celebrate {
+.goal-clock {
   margin: 0;
-  font-weight: 800;
-  color: var(--gold);
-  font-size: 0.92rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-celebration {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(240, 193, 74, 0.2), rgba(61, 109, 255, 0.15));
+  border: 1px solid rgba(240, 193, 74, 0.55);
   animation: goal-pop 0.55s ease;
+}
+
+.goal-celebration strong {
+  display: block;
+  color: var(--gold);
+  font-size: 1.05rem;
+}
+
+.goal-celebration p {
+  margin: 0.15rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.goal-celebration-emoji {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.goal-celebration-hot .goal-celebration-emoji {
+  animation: flame-pulse 1.2s ease-in-out infinite;
+}
+
+.hub-goal.goal-celebrate-pulse {
+  animation: goal-glow 1.8s ease;
 }
 
 @keyframes goal-pop {
   0% { transform: translateY(6px); opacity: 0; }
   100% { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes goal-glow {
+  0% { box-shadow: 0 0 0 0 rgba(240, 193, 74, 0.55); }
+  40% { box-shadow: 0 0 0 6px rgba(240, 193, 74, 0.2); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 193, 74, 0); }
 }
 
 .goal-editor {
@@ -2044,6 +2122,8 @@ body {
 .hub-stats strong {
   font-size: 0.92rem;
   font-weight: 800;
+  line-height: 1.25;
+  max-width: 18rem;
 }
 
 .hub-cta {

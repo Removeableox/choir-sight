@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   BarChart3,
   Calendar,
@@ -13,15 +13,18 @@ import {
   Play,
   Settings,
   Share2,
+  Star,
   Target,
   Trophy,
   Unlock,
 } from 'lucide-react'
 import {
   ACHIEVEMENTS,
+  APP_TIMEZONE,
+  appDateKey,
+  describeTrophyProgress,
   formatPracticeDuration,
-  formatPracticeMinutes,
-  localDateKey,
+  nextTrophy,
   rankFromXp,
   sumPracticeMs,
   todayGoalProgress,
@@ -60,6 +63,17 @@ interface HomeViewProps {
 
 const GOAL_PRESETS = [5, 10, 15, 20]
 
+function formatGoalClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(totalSec / 60)
+  const s = totalSec % 60
+  if (m >= 60) {
+    const h = Math.floor(m / 60)
+    return `${h}h ${m % 60}m`
+  }
+  return `${m}:${s.toString().padStart(2, '0')}`
+}
+
 export function HomeView({
   progress,
   levels,
@@ -83,7 +97,7 @@ export function HomeView({
 }: HomeViewProps) {
   const rank = rankFromXp(progress.xp)
   const xp = xpProgressInLevel(progress.xp)
-  const today = localDateKey()
+  const today = appDateKey()
   const goal = todayGoalProgress(progress.practiceByDay, progress.dailyGoalMinutes, today)
   const weekMs = sumPracticeMs(progress.practiceByDay, weekDateKeys(today))
   const todayMs = goal.todayMs
@@ -91,14 +105,29 @@ export function HomeView({
   const [goalEditor, setGoalEditor] = useState(false)
   const [customGoal, setCustomGoal] = useState(String(progress.dailyGoalMinutes))
   const [shareMsg, setShareMsg] = useState<string | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
+
+  useEffect(() => {
+    if (goalJustReached || goal.reached) {
+      setGoalEditor(false)
+    }
+  }, [goalJustReached, goal.reached])
+
+  useEffect(() => {
+    if (!goalJustReached) return
+    setCelebrate(true)
+    const id = window.setTimeout(() => setCelebrate(false), 4200)
+    return () => window.clearTimeout(id)
+  }, [goalJustReached])
 
   const unlockedCount = useMemo(
     () => ACHIEVEMENTS.filter((a) => progress.achievements[a.id]).length,
     [progress.achievements],
   )
-  const nextTrophy = useMemo(
-    () => ACHIEVEMENTS.find((a) => !progress.achievements[a.id]) ?? null,
-    [progress.achievements],
+  const upcoming = useMemo(() => nextTrophy(progress), [progress])
+  const upcomingLine = useMemo(
+    () => (upcoming ? describeTrophyProgress(upcoming, progress) : null),
+    [upcoming, progress],
   )
   const weakSpots = useMemo(
     () => (mastery ? topWeakSpots(mastery, 3).filter((w) => w.part === progress.preferredPart) : []),
@@ -113,6 +142,11 @@ export function HomeView({
     () => Object.values(progress.levelStars).filter((s) => s >= 1).length,
     [progress.levelStars],
   )
+
+  const todayMinWhole = Math.floor(todayMs / 60_000)
+  const goalSubtitle = goal.reached
+    ? 'Today’s goal reached — streak safe'
+    : `${todayMinWhole} / ${progress.dailyGoalMinutes} min today`
 
   const onShare = async () => {
     const result = await shareApp()
@@ -133,6 +167,8 @@ export function HomeView({
     setGoalEditor(false)
     onToast?.(`Daily goal set to ${Math.round(n)} min`, 'success')
   }
+
+  const showCelebration = celebrate || (goalJustReached && goal.reached)
 
   return (
     <div className="game-home" data-testid="home-view">
@@ -165,7 +201,7 @@ export function HomeView({
       </header>
 
       <section
-        className={`hub-goal panel-game ${goal.reached || goalJustReached ? 'goal-met' : ''}`}
+        className={`hub-goal panel-game ${goal.reached || showCelebration ? 'goal-met' : ''} ${showCelebration ? 'goal-celebrate-pulse' : ''}`}
         data-testid="daily-goal-card"
         aria-label="Daily practice goal"
       >
@@ -178,11 +214,7 @@ export function HomeView({
                   ? `${progress.dailyStreak}-day streak`
                   : 'Start your streak'}
               </h2>
-              <p>
-                {goal.reached
-                  ? 'Today’s goal reached — streak safe'
-                  : `${formatPracticeMinutes(todayMs)} of ${progress.dailyGoalMinutes} min today`}
-              </p>
+              <p data-testid="goal-progress-label">{goalSubtitle}</p>
             </div>
           </div>
           <button
@@ -208,12 +240,31 @@ export function HomeView({
         >
           <div className="goal-fill" style={{ width: `${Math.round(goal.ratio * 100)}%` }} />
         </div>
-        {(goal.reached || goalJustReached) && (
-          <p className="goal-celebrate" data-testid="goal-reached-banner">
-            Goal reached — come back tomorrow to keep the streak
-          </p>
+        <p className="goal-clock" data-testid="goal-clock">
+          {formatGoalClock(todayMs)} / {progress.dailyGoalMinutes}:00
+        </p>
+
+        {(goal.reached || showCelebration) && (
+          <div
+            className={`goal-celebration ${showCelebration ? 'goal-celebration-hot' : ''}`}
+            data-testid="goal-reached-banner"
+            role="status"
+          >
+            <span className="goal-celebration-emoji" aria-hidden>
+              ★
+            </span>
+            <div>
+              <strong>{showCelebration ? 'Daily goal reached!' : 'Goal complete for today'}</strong>
+              <p>
+                {showCelebration
+                  ? 'Streak safe — nice work. See you tomorrow.'
+                  : 'Streak safe for today — come back tomorrow to keep it going.'}
+              </p>
+            </div>
+          </div>
         )}
-        {goalEditor && (
+
+        {goalEditor && !goal.reached && !showCelebration && (
           <div className="goal-editor" data-testid="daily-goal-settings">
             <p className="goal-editor-label">Daily practice goal</p>
             <div className="goal-presets">
@@ -293,7 +344,7 @@ export function HomeView({
             blurb={
               weakSpots.length
                 ? 'Drill the notes that still trip you up'
-                : 'Build a few locks — we’ll find your soft spots'
+                : 'No standout weak spots yet — keep singing'
             }
             stats={
               weakSpots.length
@@ -301,7 +352,7 @@ export function HomeView({
                     label: w.headline,
                     value: w.traits || 'Needs work',
                   }))
-                : [{ label: 'Spots', value: 'None yet' }]
+                : [{ label: 'Status', value: 'Looking good' }]
             }
             cta="Drill"
             onOpen={onWeakSpots}
@@ -332,16 +383,13 @@ export function HomeView({
           icon={<Trophy size={22} />}
           title="Trophies"
           blurb={
-            nextTrophy ? `Next up: ${nextTrophy.title}` : 'Collection complete — legend status'
+            upcoming ? `Next up: ${upcoming.title}` : 'Collection complete — legend status'
           }
           stats={[
             { label: 'Earned', value: `${unlockedCount}/${ACHIEVEMENTS.length}` },
-            {
-              label: 'Progress',
-              value: nextTrophy
-                ? `${progress.achievementProgress[nextTrophy.id] ?? 0}/${nextTrophy.target}`
-                : 'Done',
-            },
+            ...(upcoming && upcomingLine
+              ? [{ label: 'Next', value: upcomingLine }]
+              : []),
           ]}
           cta="Collection"
           onOpen={onTrophies}
@@ -354,7 +402,9 @@ export function HomeView({
             <Calendar size={14} /> Daily Run
           </p>
           <h2>7-Card Gauntlet</h2>
-          <p className="daily-date">{today} · same seed for everyone today</p>
+          <p className="daily-date" data-testid="daily-date">
+            {today} · same seed for everyone today ({APP_TIMEZONE.replace('_', ' ')})
+          </p>
           <div className="daily-meta">
             <span className="pill-fire">
               <Flame size={14} />{' '}
@@ -378,26 +428,30 @@ export function HomeView({
 
       <section className="panel-game level-map" data-testid="level-map">
         <div className="level-map-head">
-          <h2>
-            <Map size={18} /> Campaign
-          </h2>
-          <p className="campaign-meta">
-            {levelsCleared}/10 cleared · {starsEarned}★
-          </p>
+          <div className="level-map-titles">
+            <h2>
+              <Map size={18} /> Campaign Levels
+            </h2>
+            <p className="campaign-meta">
+              {levelsCleared}/10 cleared · {starsEarned}★
+            </p>
+          </div>
           <button
             type="button"
-            className="linkish"
+            className="linkish unlock-all-btn"
             onClick={onToggleUnlockAll}
             data-testid="unlock-all"
             aria-pressed={progress.unlockAll}
           >
             {progress.unlockAll ? (
               <>
-                <Unlock size={14} /> Unlock All ON
+                <Unlock size={14} />
+                <span>Unlock All ON</span>
               </>
             ) : (
               <>
-                <Lock size={14} /> Unlock All
+                <Lock size={14} />
+                <span>Unlock All</span>
               </>
             )}
           </button>
@@ -415,13 +469,28 @@ export function HomeView({
                 onClick={() => onStartLevel(level.id)}
                 data-testid={`level-${level.id}`}
                 data-unlocked={unlocked ? '1' : '0'}
-                aria-label={`Level ${level.id}${unlocked ? '' : ' locked'}`}
+                data-stars={stars}
+                aria-label={`${level.title}${unlocked ? '' : ' locked'}`}
               >
-                <span className="level-id">{level.id}</span>
-                <span className="level-stars" aria-label={`${stars} stars`}>
-                  {'★'.repeat(stars)}
-                  {'☆'.repeat(3 - stars)}
-                </span>
+                <div className="level-top">
+                  <span className="level-num">{level.id}</span>
+                  {!unlocked && <Lock size={14} data-testid={`level-${level.id}-lock`} />}
+                  {unlocked && (
+                    <span className="star-row" data-testid={`level-${level.id}-stars`}>
+                      {Array.from({ length: 3 }, (_, i) => (
+                        <Star
+                          key={i}
+                          size={12}
+                          className={i < stars ? 'star-on' : 'star-off'}
+                          fill={i < stars ? 'currentColor' : 'none'}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </div>
+                <strong>{level.title}</strong>
+                <p>{level.blurb}</p>
+                <span className="diff-pill">Diff {level.difficulty}/5</span>
               </button>
             )
           })}

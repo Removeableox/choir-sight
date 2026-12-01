@@ -17,7 +17,7 @@ import {
   summarizeRun,
   trackKeyPlayed,
   trackPartPlayed,
-  utcDateKey,
+  appDateKey,
   xpProgressInLevel,
   type LevelConfig,
   type PlayerProgress,
@@ -140,7 +140,7 @@ export function useGameController() {
   )
 
   const startDaily = useCallback(() => {
-    const today = utcDateKey()
+    const today = appDateKey()
     const built = buildDailyRun(today)
     setDailyCards(built.cards)
     setDailySeed(built.seed)
@@ -414,7 +414,7 @@ export function useGameController() {
 
   /** Results screen with every pip outcome (for legend screenshots). */
   const forceLegendResults = useCallback(() => {
-    const today = utcDateKey()
+    const today = appDateKey()
     const built = buildDailyRun(today)
     setDailyCards(built.cards)
     setDailySeed(built.seed)
@@ -467,7 +467,7 @@ export function useGameController() {
   )
 
   const simulateDailyRun = useCallback(() => {
-    const today = utcDateKey()
+    const today = appDateKey()
     const built = buildDailyRun(today)
     setDailyCards(built.cards)
     setDailySeed(built.seed)

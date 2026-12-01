@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { VOICE_PARTS } from '../../lib/music/parts'
 import { formatPitchName } from '../../lib/music/pitch'
 import type { PartId } from '../../lib/music/types'
-import { staffPositionLabel, topWeakSpots } from '../../lib/mastery/engine'
+import { staffPositionLabel, stripPracticeSync, topWeakSpots } from '../../lib/mastery/engine'
 import type { MasteryState } from '../../lib/mastery/types'
 
 interface StatsViewProps {
@@ -22,17 +22,18 @@ function masteryColor(m: number): string {
 
 export function StatsView({ mastery, partId, onBack, onDrill }: StatsViewProps) {
   const part = VOICE_PARTS[partId]
+  const clean = useMemo(() => stripPracticeSync(mastery), [mastery])
   const cells = useMemo(() => {
     const out: Array<{ midi: number; mastery: number; attempts: number }> = []
     for (let m = part.minMidi; m <= part.maxMidi; m++) {
-      const cell = mastery.byPitch[`${partId}:${m}`]
+      const cell = clean.byPitch[`${partId}:${m}`]
       out.push({ midi: m, mastery: cell?.mastery ?? 0.2, attempts: cell?.attempts ?? 0 })
     }
     return out
-  }, [mastery, partId, part.minMidi, part.maxMidi])
+  }, [clean, partId, part.minMidi, part.maxMidi])
 
-  const weak = topWeakSpots(mastery, 5).filter((w) => !w.part || w.part === partId)
-  const allPitch = Object.values(mastery.byPitch).filter((c) => c.part === partId)
+  const weak = topWeakSpots(clean, 5).filter((w) => !w.part || w.part === partId)
+  const allPitch = Object.values(clean.byPitch).filter((c) => c.part === partId)
   const totalAttempts = allPitch.reduce((a, c) => a + c.attempts, 0)
   const isEmpty = totalAttempts === 0
   const totalSlips = allPitch.reduce((a, c) => a + c.slips, 0)

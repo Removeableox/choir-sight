@@ -1,9 +1,12 @@
 import type { KeyId, ModeId } from '../music/types'
+import { appDateKey } from './appDay'
 
-/** UTC date key YYYY-MM-DD */
+/** UTC date key YYYY-MM-DD (legacy helpers / tests). Prefer appDateKey for product day. */
 export function utcDateKey(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10)
 }
+
+export { appDateKey } from './appDay'
 
 /** Deterministic 32-bit hash from string (mulberry-ish). */
 export function hashSeed(str: string): number {
@@ -37,7 +40,7 @@ const DAILY_KEYS: KeyId[] = ['C', 'G', 'D', 'A', 'F', 'Bb', 'Eb', 'Am', 'Em', 'D
  * Build today's fixed 7-card gauntlet from the UTC date.
  * Same seed → same sequence for every player/reload.
  */
-export function buildDailyRun(dateKey: string = utcDateKey()): {
+export function buildDailyRun(dateKey: string = appDateKey()): {
   seed: string
   cards: DailyCardSpec[]
 } {

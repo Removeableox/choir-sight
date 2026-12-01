@@ -13,7 +13,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'first-lock',
     title: 'First Lock',
-    description: 'Lock your first pitch',
+    description: 'Sing and lock your first written note',
     flavour: 'The staff just answered back.',
     icon: 'sparkles',
     target: 1,
@@ -21,7 +21,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'clean-debut',
     title: 'Clean Debut',
-    description: 'Finish a run with no skips and no octave slips',
+    description: 'Finish a run with no skips and no wrong-octave notes',
     flavour: 'Straight through — every note yours.',
     icon: 'shield',
     target: 1,
@@ -29,16 +29,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'octave-ironclad',
     title: 'Octave Ironclad',
-    description: 'Ten clean locks with zero octave slips',
-    flavour: 'Register locked. No wandering.',
+    description: 'Lock 10 notes cleanly, each in the right octave',
+    flavour: 'Your register stays put.',
     icon: 'shield',
     target: 10,
   },
   {
     id: 'octave-free-run',
     title: 'True Pitch',
-    description: 'Finish a full run with zero octave slips',
-    flavour: 'Every note landed in the right octave.',
+    description: 'Finish a full run without singing any note in the wrong octave',
+    flavour: 'Every note landed where it belongs.',
     icon: 'music',
     target: 1,
   },
@@ -53,7 +53,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'virtuoso-spark',
     title: 'Virtuoso Spark',
-    description: 'Land an Instant lock',
+    description: 'Lock a note so fast it earns the top Instant rating',
     flavour: 'Blink and it’s already locked.',
     icon: 'star',
     target: 1,
@@ -61,7 +61,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'against-the-choir',
     title: 'Against the Choir',
-    description: 'Earn 3 stars on a distractor campaign level',
+    description: 'Earn 3 stars on a campaign level while the other parts are playing',
     flavour: 'You held your line while the room sang elsewhere.',
     icon: 'users',
     target: 1,
@@ -69,7 +69,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'phrase-singer',
     title: 'Phrase Singer',
-    description: 'Complete 5 phrase-mode runs',
+    description: 'Finish 5 short melodies (multi-note phrases)',
     flavour: 'Melody, not just dots.',
     icon: 'music',
     target: 5,
@@ -101,7 +101,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'section-master',
     title: 'Section Master',
-    description: 'Clear Campaign Level 10',
+    description: 'Clear the final campaign level (Level 10)',
     flavour: 'The map ends. Your ear doesn’t.',
     icon: 'crown',
     target: 1,
@@ -125,7 +125,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'combo-captain',
     title: 'Combo Captain',
-    description: 'Reach a ×4 combo in a single run',
+    description: 'Chain 4 clean locks in a row (×4 combo)',
     flavour: 'Don’t break the chain.',
     icon: 'flame',
     target: 4,
@@ -133,7 +133,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'combo-choir',
     title: 'Combo Choir',
-    description: 'Reach a ×8 combo',
+    description: 'Chain 8 clean locks in a row (×8 combo)',
     flavour: 'The room is singing with you.',
     icon: 'flame',
     target: 8,
@@ -141,7 +141,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'streak-3',
     title: 'Warm Streak',
-    description: 'Hit your daily practice goal 3 days in a row',
+    description: 'Hit your daily practice-time goal 3 days in a row',
     flavour: 'Three days. The habit is waking up.',
     icon: 'flame',
     target: 3,
@@ -149,7 +149,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'streak-7',
     title: 'Week of Song',
-    description: 'Hit your daily practice goal 7 days in a row',
+    description: 'Hit your daily practice-time goal 7 days in a row',
     flavour: 'A full week of showing up.',
     icon: 'flame',
     target: 7,
@@ -157,7 +157,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'streak-30',
     title: 'Month of Music',
-    description: 'Hit your daily practice goal 30 days in a row',
+    description: 'Hit your daily practice-time goal 30 days in a row',
     flavour: 'Thirty days. The choir notices.',
     icon: 'crown',
     target: 30,
@@ -165,7 +165,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'practice-30',
     title: 'Half-Hour Voice',
-    description: 'Practice for 30 minutes total',
+    description: 'Practice for 30 minutes total (active singing time)',
     flavour: 'Time in the room adds up.',
     icon: 'mic',
     target: 30,
@@ -173,7 +173,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'practice-120',
     title: 'Two-Hour Ear',
-    description: 'Practice for 2 hours total',
+    description: 'Practice for 2 hours total (active singing time)',
     flavour: 'Two hours of real singing time.',
     icon: 'mic',
     target: 120,
@@ -181,7 +181,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'practice-600',
     title: 'Ten-Hour Choir',
-    description: 'Practice for 10 hours total',
+    description: 'Practice for 10 hours total (active singing time)',
     flavour: 'A serious voice in the section.',
     icon: 'mic',
     target: 600,
@@ -189,7 +189,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'part-soprano',
     title: 'Soprano Spot',
-    description: 'Practice as soprano',
+    description: 'Practice while singing the soprano part',
     flavour: 'Top line, clear sky.',
     icon: 'users',
     target: 1,
@@ -197,7 +197,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'part-alto',
     title: 'Alto Spot',
-    description: 'Practice as alto',
+    description: 'Practice while singing the alto part',
     flavour: 'The warm middle that holds it together.',
     icon: 'users',
     target: 1,
@@ -205,7 +205,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'part-tenor',
     title: 'Tenor Spot',
-    description: 'Practice as tenor',
+    description: 'Practice while singing the tenor part',
     flavour: 'High for the men, bright for the blend.',
     icon: 'users',
     target: 1,
@@ -213,7 +213,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'part-bass',
     title: 'Bass Spot',
-    description: 'Practice as bass',
+    description: 'Practice while singing the bass part',
     flavour: 'The floor the harmony stands on.',
     icon: 'users',
     target: 1,
@@ -221,7 +221,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'all-parts',
     title: 'Full Quartet',
-    description: 'Practice every SATB part',
+    description: 'Practice as soprano, alto, tenor, and bass',
     flavour: 'You’ve stood on every riser.',
     icon: 'users',
     target: 4,
@@ -229,7 +229,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'weak-spot-cleared',
     title: 'Weak Spot Cleared',
-    description: 'Master a pitch that used to trip you up',
+    description: 'Get solid on a pitch that used to trip you up',
     flavour: 'That note doesn’t own you anymore.',
     icon: 'sparkles',
     target: 1,
@@ -237,7 +237,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'rank-clef',
     title: 'Clef Reader',
-    description: 'Reach the Clef Reader rank',
+    description: 'Reach the Clef Reader rank (earn enough XP)',
     flavour: 'The staff is starting to speak.',
     icon: 'star',
     target: 1,
@@ -245,7 +245,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'rank-anchor',
     title: 'Section Anchor',
-    description: 'Reach the Section Anchor rank',
+    description: 'Reach the Section Anchor rank (earn enough XP)',
     flavour: 'Others lean on your pitch.',
     icon: 'star',
     target: 1,
@@ -253,7 +253,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'rank-captain',
     title: 'Choir Captain',
-    description: 'Reach the Choir Captain rank',
+    description: 'Reach the Choir Captain rank (earn enough XP)',
     flavour: 'You lead the part.',
     icon: 'crown',
     target: 1,
@@ -261,7 +261,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'locks-50',
     title: 'Fifty Locks',
-    description: 'Lock 50 pitches',
+    description: 'Lock 50 notes',
     flavour: 'Reps. Pure reps.',
     icon: 'zap',
     target: 50,
@@ -269,7 +269,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'locks-200',
     title: 'Two Hundred Locks',
-    description: 'Lock 200 pitches',
+    description: 'Lock 200 notes',
     flavour: 'An ear built note by note.',
     icon: 'zap',
     target: 200,

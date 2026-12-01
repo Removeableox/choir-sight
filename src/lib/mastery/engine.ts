@@ -20,17 +20,23 @@ export function emptyMastery(): MasteryState {
   return { byPitch: {}, byKey: {}, byZone: {}, byInterval: {} }
 }
 
+/** Drop practiceSync / non-mastery keys so they never paint as heatmap cells. */
+export function stripPracticeSync(state: MasteryState | null | undefined): MasteryState {
+  if (!state) return emptyMastery()
+  return {
+    byPitch: state.byPitch ?? {},
+    byKey: state.byKey ?? {},
+    byZone: state.byZone ?? {},
+    byInterval: state.byInterval ?? {},
+  }
+}
+
 export function loadMastery(): MasteryState {
   try {
     const raw = localStorage.getItem(MASTERY_STORAGE)
     if (!raw) return emptyMastery()
     const parsed = JSON.parse(raw) as MasteryState
-    return {
-      byPitch: parsed.byPitch ?? {},
-      byKey: parsed.byKey ?? {},
-      byZone: parsed.byZone ?? {},
-      byInterval: parsed.byInterval ?? {},
-    }
+    return stripPracticeSync(parsed)
   } catch {
     return emptyMastery()
   }
@@ -194,6 +200,8 @@ export function recordAttempt(state: MasteryState, sample: AttemptSample): Maste
 }
 
 export function mergeMastery(a: MasteryState, b: MasteryState): MasteryState {
+  a = stripPracticeSync(a)
+  b = stripPracticeSync(b)
   const out = emptyMastery()
   const mergePitch = (x?: PitchMasteryCell, y?: PitchMasteryCell) => {
     if (!x) return y!
@@ -303,6 +311,7 @@ export function formatWeakSpotLabel(headline: string, traits: string[]): string 
 }
 
 export function topWeakSpots(state: MasteryState, limit = 8): WeakSpotItem[] {
+  state = stripPracticeSync(state)
   const items: WeakSpotItem[] = []
   for (const cell of Object.values(state.byPitch)) {
     if (cell.attempts < 2) continue

@@ -1,10 +1,17 @@
 /** Active practice-time tracking and daily goal / streak helpers. */
 
+import { APP_TIMEZONE, appDateKey } from './appDay'
+
 export const GOAL_PRESETS_MIN = [5, 10, 15, 20] as const
 export const DEFAULT_GOAL_MINUTES = 10
 
-/** Local calendar day YYYY-MM-DD (device timezone). */
-export function localDateKey(d: Date = new Date(), timeZone?: string): string {
+/**
+ * Calendar day YYYY-MM-DD for streaks / practice buckets.
+ * Defaults to America/Toronto (same as Daily Run) so evening Eastern
+ * does not flip the day early.
+ */
+export function localDateKey(d: Date = new Date(), timeZone: string = APP_TIMEZONE): string {
+  if (timeZone === APP_TIMEZONE) return appDateKey(d)
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',

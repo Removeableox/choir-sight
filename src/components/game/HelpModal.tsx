@@ -51,8 +51,9 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
               <section>
                 <h3>Daily runs</h3>
                 <p>
-                  Everyone gets the same 7-card seed each UTC day. Share your emoji grid and score
-                  with friends.
+                  Everyone gets the same 7-card seed each calendar day in America/Toronto time (Eastern).
+                  That way the day doesn’t flip at 7pm Eastern. Share your emoji grid and score with
+                  friends.
                 </p>
               </section>
               <section>
@@ -62,8 +63,8 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
                   time, paused results, and background tabs don’t add up.
                 </p>
                 <p>
-                  Set a daily time goal (like 10 minutes). Your streak grows on each local day you
-                  reach that goal. Changing the goal mid-day keeps today’s progress; if you’ve
+                  Set a daily time goal (like 10 minutes). Your streak grows on each America/Toronto
+                  day you reach that goal. Changing the goal mid-day keeps today’s progress; if you’ve
                   already hit today’s goal, your streak stays.
                 </p>
               </section>
