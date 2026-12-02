@@ -27,9 +27,11 @@ export function isPlausibleScoreTitle(title: string): boolean {
   const letters = (t.match(/[A-Za-z]/g) || []).length
   if (letters < 4) return false
   if (letters / t.length < 0.45) return false
-  // Reject shattered OCR like "Fl ed Ob".
+  // Reject shattered OCR like "Fl ed Ob" or "« 1 rr rr wn".
   const words = t.split(/\s+/).filter(Boolean)
   if (words.length >= 2 && words.every((w) => w.length <= 2)) return false
+  const realWords = words.filter((w) => /[A-Za-zÀ-ÖØ-öø-ÿ]{3,}/.test(w))
+  if (realWords.length < 1) return false
   if (JUNK.test(t) && t.length < 18) return false
   return true
 }

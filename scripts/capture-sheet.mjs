@@ -293,9 +293,10 @@ try {
   await withViewport(browser, { width: 1280, height: 900 }, 'ohaupt', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
-    await uploadSample(page, 'o-haupt.jpg')
+    await uploadSample(page, 'o-haupt.png')
     await waitReadyOrReject(page)
-    const ok = await noteOutcome(page, 'o-haupt.jpg (Bach O Haupt chorale)')
+    const ok = await noteOutcome(page, 'o-haupt.png (Bach O Haupt chorale)')
+    // Honest outcome: denser Bach pages often fail browser OMR without guessing.
     await shot(page, ok ? 'sheet-10e-real-ohaupt-ready-desktop.png' : 'sheet-10e-real-ohaupt-reject-desktop.png')
   })
 
@@ -330,7 +331,12 @@ try {
     // Let several melody notes advance in time (~0.7–1s each).
     await page.waitForTimeout(4200)
     const meta = await page.locator('.staff-meta').textContent()
-    console.log('melody mid-run meta', meta)
+    const melodyHud = ((await page.getByTestId('round-progress').textContent()) || '').trim()
+    const melodyTitle = ((await page.getByTestId('hud-sheet-title').textContent()) || '').trim()
+    console.log('melody mid-run', { meta, melodyHud, melodyTitle })
+    if (!/^MELODY\b/i.test(melodyHud) || /\bCARD\b/i.test(melodyHud)) {
+      throw new Error(`melody HUD should say MELODY not CARD, got "${melodyHud}"`)
+    }
     await shot(page, 'sheet-11-melody-motion-desktop.png')
 
     await page.evaluate(() => {
