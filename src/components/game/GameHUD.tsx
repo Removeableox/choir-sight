@@ -70,6 +70,7 @@ export function GameHUD({
   const showCards = run.mode !== 'free'
   const isSheet = run.mode === 'sheet'
   const sheetHeadline = (sheetTitle?.trim() || 'Sing from a score').trim()
+  const sheetModeLabel = sheetMode === 'melody' ? 'Melody practice' : 'Note practice'
   const progressKind = isSheet
     ? sheetMode === 'melody'
       ? 'MELODY'
@@ -82,7 +83,9 @@ export function GameHUD({
         <div className="hud-rank">
           {isSheet ? (
             <>
-              <span className="hud-level">SCORE</span>
+              <span className="hud-level" data-testid="hud-sheet-mode">
+                {sheetModeLabel}
+              </span>
               <span className="hud-rank-title" data-testid="hud-sheet-title">
                 {sheetHeadline}
               </span>

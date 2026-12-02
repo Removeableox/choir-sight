@@ -9,7 +9,12 @@ const COPY: Record<RejectReason, { message: string; tip: string; heading: string
   blurry: {
     heading: 'We couldn’t read this page',
     message: 'We couldn’t make out the notes clearly enough.',
-    tip: 'If the photo is already sharp, try a straighter angle. Otherwise get closer with brighter light.',
+    tip: 'Hold the phone steady, get closer, and use brighter light.',
+  },
+  too_dense: {
+    heading: 'This page is too crowded to read',
+    message: 'The scan looks clear, but the notes are too dense for a confident read.',
+    tip: 'Try a simpler hymn page, or a wider shot of just one or two systems.',
   },
   not_satb: {
     heading: 'Not a four-part choir page',
@@ -17,9 +22,9 @@ const COPY: Record<RejectReason, { message: string; tip: string; heading: string
     tip: 'Use a hymn or octavo with Soprano and Alto on the top staff and Tenor and Bass on the bottom — or four labeled choir parts.',
   },
   unstable: {
-    heading: 'We need a straighter photo',
+    heading: 'We couldn’t get a steady read',
     message: 'The parts didn’t come through consistently enough to practice.',
-    tip: 'Hold the page square to the camera and capture the full system in one shot.',
+    tip: 'Hold the page square to the camera, or try a simpler choir page with clearer parts.',
   },
   too_sparse: {
     heading: 'Not enough notes to practice',

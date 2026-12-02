@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { musicXmlToSatb, notesForPartRange } from './musicxmlParts'
+import { musicXmlToSatb, notesForPartRange, satbReadsAgree } from './musicxmlParts'
 
 const dir = dirname(fileURLToPath(import.meta.url))
 
@@ -61,6 +61,14 @@ describe('musicXmlToSatb', () => {
     const score = musicXmlToSatb(load('genevan.musicxml'))
     expect(score).not.toBeNull()
     expect(score!.events.every((e) => Object.keys(e.parts).length === 4)).toBe(true)
+  })
+
+  it('treats identical SATB reads as agreeing', () => {
+    const score = musicXmlToSatb(load('satb-clean.musicxml'))!
+    expect(satbReadsAgree(score, score)).toBe(true)
+    const flipped = structuredClone(score)
+    flipped.byPart.bass = flipped.byPart.bass.map((n) => ({ ...n, midi: n.midi + 12 }))
+    expect(satbReadsAgree(score, flipped)).toBe(false)
   })
 
   it('slices notes for a section range', () => {

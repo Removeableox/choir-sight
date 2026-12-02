@@ -587,10 +587,10 @@ export default function App() {
                   : game.run.mode === 'sheet'
                     ? sheetPlanRef.current?.mode === 'melody'
                       ? 'Melody · '
-                      : 'Score · '
+                      : 'Note · '
                     : ''}
                 {game.run.mode === 'sheet'
-                  ? `note ${Math.min(game.run.cardIndex + 1, game.run.cardCount)}/${game.run.cardCount}`
+                  ? `${Math.min(game.run.cardIndex + 1, game.run.cardCount)}/${game.run.cardCount}`
                   : practice.resolvedKey.label}
                 {practice.mode === 'phrase' &&
                   game.run.mode !== 'sheet' &&

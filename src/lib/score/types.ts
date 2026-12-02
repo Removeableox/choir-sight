@@ -45,6 +45,7 @@ export interface ScoreDocument {
 export type RejectReason =
   | 'not_music'
   | 'blurry'
+  | 'too_dense'
   | 'not_satb'
   | 'unstable'
   | 'too_sparse'

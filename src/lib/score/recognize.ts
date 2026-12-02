@@ -3,9 +3,10 @@ import {
   isPlausibleScoreTitle,
   normalizeScoreTitle,
 } from './extractTitle'
-import { parseMusicXmlSatb } from './musicxmlParts'
+import { imageLooksSharpAndClear } from './imageSharpness'
+import { parseMusicXmlSatb, satbReadsAgree } from './musicxmlParts'
 import { rejectCopy } from './rejectCopy'
-import type { ScoreReadResult } from './types'
+import type { ScoreDocument, ScoreReadResult, RejectReason } from './types'
 
 export type RecognizeProgress = {
   stage: string
@@ -34,12 +35,26 @@ type HomrRecognizer = {
 
 let recognizerPromise: Promise<HomrRecognizer> | null = null
 
-function preferBackend(): 'webgpu' | 'wasm' {
-  // Playwright / webdriver often has a GPU object with no adapter; wasm is reliable.
-  if (typeof navigator !== 'undefined' && (navigator as Navigator & { webdriver?: boolean }).webdriver) {
-    return 'wasm'
+/** Cache identical uploads in-session so a re-upload never flips the pitch line. */
+const acceptCache = new Map<string, ScoreDocument>()
+
+async function blobSha256(image: Blob): Promise<string> {
+  const buf = await image.arrayBuffer()
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const dig = await crypto.subtle.digest('SHA-256', buf)
+    return [...new Uint8Array(dig)].map((b) => b.toString(16).padStart(2, '0')).join('')
   }
-  return 'webgpu'
+  // Fallback: length + simple checksum (tests / odd hosts).
+  const bytes = new Uint8Array(buf)
+  let sum = 0
+  for (let i = 0; i < bytes.length; i += 17) sum = (sum + bytes[i]!) >>> 0
+  return `fallback-${bytes.length}-${sum}`
+}
+
+function preferBackend(): 'webgpu' | 'wasm' {
+  // Prefer wasm for score OMR: more deterministic across reloads than WebGPU.
+  // Playwright / webdriver also has a GPU object with no adapter.
+  return 'wasm'
 }
 
 async function getRecognizer(): Promise<HomrRecognizer> {
@@ -68,9 +83,130 @@ async function getRecognizer(): Promise<HomrRecognizer> {
   return recognizerPromise
 }
 
+async function engineReject(
+  result: Awaited<ReturnType<HomrRecognizer['recognizePage']>>,
+  image: Blob,
+): Promise<ScoreReadResult> {
+  const err = result.error ?? 'engine_failed'
+  if (err === 'not_music') {
+    return { ok: false, reason: 'not_music', ...rejectCopy('not_music') }
+  }
+  if (err === 'bad_input') {
+    return { ok: false, reason: 'bad_input', ...rejectCopy('bad_input') }
+  }
+  if (err === 'cancelled' || err === 'timeout') {
+    return { ok: false, reason: 'blurry', ...rejectCopy('blurry') }
+  }
+  const log = String(result.log ?? '')
+  if (/no noteheads|no staff/i.test(log)) {
+    return { ok: false, reason: 'not_music', ...rejectCopy('not_music') }
+  }
+  // Sharp scan that still failed → dense/crowded layout, not a shaky photo.
+  if (await imageLooksSharpAndClear(image)) {
+    return { ok: false, reason: 'too_dense', ...rejectCopy('too_dense') }
+  }
+  return { ok: false, reason: 'blurry', ...rejectCopy('blurry') }
+}
+
+async function recognizeOnce(
+  image: Blob,
+  options: {
+    onProgress?: (p: RecognizeProgress) => void
+    signal?: AbortSignal
+    progressOffset?: number
+    progressTotal?: number
+  },
+): Promise<
+  | { ok: true; score: ScoreDocument; musicXml: string }
+  | { ok: false; result: ScoreReadResult }
+> {
+  const offset = options.progressOffset ?? 0
+  const total = options.progressTotal ?? 1
+  let result: Awaited<ReturnType<HomrRecognizer['recognizePage']>>
+  try {
+    options.onProgress?.({ stage: 'models', done: offset, total })
+    const recognizer = await getRecognizer()
+    if (options.signal?.aborted) {
+      return {
+        ok: false,
+        result: { ok: false, reason: 'blurry', ...rejectCopy('blurry') },
+      }
+    }
+    result = await recognizer.recognizePage(image, {
+      ocr: false,
+      signal: options.signal,
+      onProgress: options.onProgress
+        ? (p) =>
+            options.onProgress?.({
+              stage: p.stage,
+              done: offset + p.done,
+              total: Math.max(total, offset + p.total),
+            })
+        : undefined,
+    })
+  } catch (err) {
+    console.warn('[score] recognizer failed', err)
+    return { ok: false, result: { ok: false, reason: 'engine', ...rejectCopy('engine') } }
+  }
+
+  if (!result.ok) {
+    return { ok: false, result: await engineReject(result, image) }
+  }
+
+  const xml = result.musicXml
+  if (!xml || xml.length < 80) {
+    return {
+      ok: false,
+      result: { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') },
+    }
+  }
+
+  const parsed = parseMusicXmlSatb(xml)
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      result: { ok: false, reason: parsed.reason, ...rejectCopy(parsed.reason) },
+    }
+  }
+  const score = parsed.score
+  if (score.events.length < 4) {
+    return {
+      ok: false,
+      result: { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') },
+    }
+  }
+
+  if (!score.title?.trim()) {
+    const fromLog = /Found title:\s*(.+)/i.exec(String(result.log ?? ''))?.[1]?.trim()
+    if (fromLog && fromLog.length >= 2 && fromLog.length < 80) {
+      score.title = fromLog
+    }
+  }
+
+  return { ok: true, score, musicXml: xml }
+}
+
+async function attachTitle(
+  score: ScoreDocument,
+  image: Blob,
+  options: { onProgress?: (p: RecognizeProgress) => void },
+): Promise<void> {
+  if (!score.title?.trim()) {
+    options.onProgress?.({ stage: 'title', done: 0, total: 1 })
+    const printed = await extractPrintedTitle(image)
+    if (printed) score.title = printed
+    options.onProgress?.({ stage: 'title', done: 1, total: 1 })
+  }
+  if (score.title?.trim()) {
+    const cleaned = normalizeScoreTitle(score.title)
+    score.title = isPlausibleScoreTitle(cleaned) ? cleaned : null
+  }
+}
+
 /**
  * Read a page image (PNG/JPEG blob) into a confident SATB score, or reject.
  * Never guesses: weak layouts return a plain-language reject.
+ * Accepted pages are double-read; disagreeing pitch lines are rejected.
  */
 export async function recognizeScoreImage(
   image: Blob,
@@ -79,85 +215,44 @@ export async function recognizeScoreImage(
     signal?: AbortSignal
   } = {},
 ): Promise<ScoreReadResult> {
-  let result: Awaited<ReturnType<HomrRecognizer['recognizePage']>>
-  try {
-    options.onProgress?.({ stage: 'models', done: 0, total: 1 })
-    const recognizer = await getRecognizer()
-    if (options.signal?.aborted) {
-      return { ok: false, reason: 'blurry', ...rejectCopy('blurry') }
-    }
-    result = await recognizer.recognizePage(image, {
-      // ocr:true can destabilize staff reads on clean pages; titles stay optional.
-      ocr: false,
-      signal: options.signal,
-      onProgress: options.onProgress
-        ? (p) => options.onProgress?.({ stage: p.stage, done: p.done, total: p.total })
-        : undefined,
-    })
-  } catch (err) {
-    console.warn('[score] recognizer failed', err)
-    const copy = rejectCopy('engine')
-    return { ok: false, reason: 'engine', ...copy }
+  const digest = await blobSha256(image)
+  const cached = acceptCache.get(digest)
+  if (cached) {
+    return { ok: true, score: structuredClone(cached) }
   }
 
-  if (!result.ok) {
-    const err = result.error ?? 'engine_failed'
-    if (err === 'not_music') {
-      return { ok: false, reason: 'not_music', ...rejectCopy('not_music') }
-    }
-    if (err === 'bad_input') {
-      return { ok: false, reason: 'bad_input', ...rejectCopy('bad_input') }
-    }
-    if (err === 'cancelled' || err === 'timeout') {
-      return { ok: false, reason: 'blurry', ...rejectCopy('blurry') }
-    }
-    const log = String(result.log ?? '')
-    if (/no noteheads|no staff/i.test(log)) {
-      return { ok: false, reason: 'not_music', ...rejectCopy('not_music') }
-    }
-    return { ok: false, reason: 'blurry', ...rejectCopy('blurry') }
+  const first = await recognizeOnce(image, {
+    onProgress: options.onProgress,
+    signal: options.signal,
+    progressOffset: 0,
+    progressTotal: 2,
+  })
+  if (!first.ok) return first.result
+
+  // Confirm the line is stable — a second pass must agree octave-strictly.
+  options.onProgress?.({ stage: 'confirm', done: 1, total: 2 })
+  const second = await recognizeOnce(image, {
+    onProgress: options.onProgress,
+    signal: options.signal,
+    progressOffset: 1,
+    progressTotal: 2,
+  })
+  if (!second.ok) {
+    // First looked OK but a repeat failed → not confident enough to practice.
+    const reason: RejectReason =
+      second.result.ok === false && second.result.reason === 'too_dense'
+        ? 'too_dense'
+        : 'unstable'
+    return { ok: false, reason, ...rejectCopy(reason) }
   }
 
-  const xml = result.musicXml
-  if (!xml || xml.length < 80) {
-    return { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') }
+  if (!satbReadsAgree(first.score, second.score)) {
+    return { ok: false, reason: 'unstable', ...rejectCopy('unstable') }
   }
 
-  const parsed = parseMusicXmlSatb(xml)
-  if (!parsed.ok) {
-    return { ok: false, reason: parsed.reason, ...rejectCopy(parsed.reason) }
-  }
-  const score = parsed.score
-  if (score.events.length < 4) {
-    return { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') }
-  }
-
-  // MusicXML work-title is often empty with ocr:false; the engine may still
-  // print a found title in its log — prefer that over a blank heading.
-  if (!score.title?.trim()) {
-    const fromLog = /Found title:\s*(.+)/i.exec(String(result.log ?? ''))?.[1]?.trim()
-    if (fromLog && fromLog.length >= 2 && fromLog.length < 80) {
-      score.title = fromLog
-    }
-  }
-
-  // Staff read stays ocr:false (more stable). Title is a separate top-band OCR
-  // so ready / results can show the printed work name when it is on the page.
-  if (!score.title?.trim()) {
-    options.onProgress?.({ stage: 'title', done: 0, total: 1 })
-    const printed = await extractPrintedTitle(image)
-    if (printed) score.title = printed
-    options.onProgress?.({ stage: 'title', done: 1, total: 1 })
-  }
-
-  // Always normalize — MusicXML / OMR logs can carry the same ©→O OCR glitch
-  // as top-band Tesseract, and those paths skip extractPrintedTitle.
-  if (score.title?.trim()) {
-    const cleaned = normalizeScoreTitle(score.title)
-    score.title = isPlausibleScoreTitle(cleaned) ? cleaned : null
-  }
-
-  return { ok: true, score }
+  await attachTitle(first.score, image, options)
+  acceptCache.set(digest, structuredClone(first.score))
+  return { ok: true, score: first.score }
 }
 
 /** Dispose the shared worker (tests / hot reload). */
@@ -170,4 +265,5 @@ export async function disposeScoreRecognizer(): Promise<void> {
     /* ignore */
   }
   recognizerPromise = null
+  acceptCache.clear()
 }

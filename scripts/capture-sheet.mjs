@@ -199,13 +199,21 @@ try {
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     const hudProgress = ((await page.getByTestId('round-progress').textContent()) || '').trim()
     const hudTitle = ((await page.getByTestId('hud-sheet-title').textContent()) || '').trim()
+    const hudMode = ((await page.getByTestId('hud-sheet-mode').textContent()) || '').trim()
+    const staffMeta = ((await page.locator('.staff-meta').textContent()) || '').trim()
     const deskMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
-    console.log('note-practice HUD', { hudProgress, hudTitle, deskMidi })
+    console.log('note-practice HUD', { hudProgress, hudTitle, hudMode, staffMeta, deskMidi })
     if (!/^NOTE\b/i.test(hudProgress) || /\bCARD\b/i.test(hudProgress)) {
       throw new Error(`sheet HUD should say NOTE not CARD, got "${hudProgress}"`)
     }
+    if (!/note practice/i.test(hudMode) || /^score$/i.test(hudMode)) {
+      throw new Error(`sheet HUD mode should be Note practice, not SCORE, got "${hudMode}"`)
+    }
     if (!hudTitle || /clef reader/i.test(hudTitle)) {
       throw new Error(`sheet HUD should show piece title, got "${hudTitle}"`)
+    }
+    if (/\bSCORE\b/i.test(staffMeta)) {
+      throw new Error(`staff meta must not prefix with SCORE, got "${staffMeta}"`)
     }
     await shot(page, 'sheet-07-note-practice-desktop.png')
 
@@ -217,6 +225,7 @@ try {
   })
 
   // Same accepted score, desk then phone — proves Note 1 matches across sizes
+  let stableNote1Midi = null
   await withViewport(browser, { width: 1280, height: 900 }, 'note-pair', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
@@ -231,6 +240,10 @@ try {
     await page.waitForTimeout(500)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     const deskMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
+    const staffMeta = ((await page.locator('.staff-meta').textContent()) || '').trim()
+    if (/\bSCORE\b/i.test(staffMeta)) {
+      throw new Error(`note-pair staff meta must not say SCORE, got "${staffMeta}"`)
+    }
     await shot(page, 'sheet-07-note-practice-desktop.png')
     await page.setViewportSize({ width: 390, height: 844 })
     await page.waitForTimeout(400)
@@ -239,7 +252,32 @@ try {
     if (deskMidi == null || phoneMidi == null || deskMidi !== phoneMidi) {
       throw new Error(`matching pair MIDI mismatch desk=${deskMidi} phone=${phoneMidi}`)
     }
+    stableNote1Midi = deskMidi
     await shot(page, 'sheet-16-note-practice-phone.png')
+  })
+
+  // Fresh upload of the same file must hand the same Note 1 (octave-strict)
+  await withViewport(browser, { width: 390, height: 844 }, 'note-rerun', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'satb-clean.png')
+    await waitReadyOrReject(page)
+    if (!(await page.getByTestId('sheet-ready').count())) {
+      throw new Error('satb-clean re-upload must accept')
+    }
+    await page.getByTestId('sheet-mode-note').click()
+    await page.getByTestId('sheet-start').click()
+    await page.getByTestId('play-view').waitFor()
+    await page.waitForTimeout(500)
+    await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
+    const rerunMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
+    console.log('re-upload Note 1 MIDI', { stableNote1Midi, rerunMidi })
+    if (stableNote1Midi == null || rerunMidi == null || rerunMidi !== stableNote1Midi) {
+      throw new Error(
+        `re-upload Note 1 must match first accept: first=${stableNote1Midi} rerun=${rerunMidi}`,
+      )
+    }
+    await shot(page, 'sheet-16b-note-practice-phone-rerun.png')
   })
 
   // Sections on a long page (First half / Second half)
@@ -289,6 +327,9 @@ try {
     }
     const heading = ((await page.getByTestId('sheet-reject-heading').textContent()) || '').trim()
     console.log('angled reject heading', heading)
+    if (/clearer page/i.test(heading)) {
+      throw new Error(`angled reject must not say clearer page, got "${heading}"`)
+    }
     await shot(page, 'sheet-10-angled-reject-desktop.png')
   })
 
@@ -321,7 +362,17 @@ try {
     await uploadSample(page, 'o-haupt.png')
     await waitReadyOrReject(page)
     const ok = await noteOutcome(page, 'o-haupt.png (Bach O Haupt chorale)')
-    // Honest outcome: denser Bach pages often fail browser OMR without guessing.
+    if (!ok) {
+      const heading = ((await page.getByTestId('sheet-reject-heading').textContent()) || '').trim()
+      const tip = ((await page.getByTestId('sheet-reject-tip').textContent()) || '').trim()
+      console.log('dense reject', heading, tip)
+      if (/straighter angle|brighter light|hold the phone steady/i.test(`${heading} ${tip}`)) {
+        throw new Error(`dense clear chorale must not blame the photo: "${heading}" / "${tip}"`)
+      }
+      if (!/crowd|dense|simpl/i.test(`${heading} ${tip}`)) {
+        console.log('WARN: dense reject tip may be too vague', tip)
+      }
+    }
     await shot(page, ok ? 'sheet-10e-real-ohaupt-ready-desktop.png' : 'sheet-10e-real-ohaupt-reject-desktop.png')
   })
 
@@ -355,12 +406,19 @@ try {
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     // Let several melody notes advance in time (~0.7–1s each).
     await page.waitForTimeout(4200)
-    const meta = await page.locator('.staff-meta').textContent()
+    const meta = ((await page.locator('.staff-meta').textContent()) || '').trim()
     const melodyHud = ((await page.getByTestId('round-progress').textContent()) || '').trim()
     const melodyTitle = ((await page.getByTestId('hud-sheet-title').textContent()) || '').trim()
-    console.log('melody mid-run', { meta, melodyHud, melodyTitle })
+    const melodyMode = ((await page.getByTestId('hud-sheet-mode').textContent()) || '').trim()
+    console.log('melody mid-run', { meta, melodyHud, melodyTitle, melodyMode })
     if (!/^MELODY\b/i.test(melodyHud) || /\bCARD\b/i.test(melodyHud)) {
       throw new Error(`melody HUD should say MELODY not CARD, got "${melodyHud}"`)
+    }
+    if (!/melody practice/i.test(melodyMode) || /^score$/i.test(melodyMode)) {
+      throw new Error(`melody HUD mode should be Melody practice, got "${melodyMode}"`)
+    }
+    if (/\bSCORE\b/i.test(meta)) {
+      throw new Error(`melody staff meta must not prefix with SCORE, got "${meta}"`)
     }
     await shot(page, 'sheet-11-melody-motion-desktop.png')
 
@@ -416,19 +474,7 @@ try {
     }
     await shot(page, 'sheet-15-ready-phone.png')
 
-    await page.getByTestId('sheet-mode-note').click()
-    await page.getByTestId('sheet-start').click()
-    await page.getByTestId('play-view').waitFor()
-    await page.waitForTimeout(500)
-    await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
-    const phoneHud = ((await page.getByTestId('round-progress').textContent()) || '').trim()
-    console.log('phone note-practice HUD', phoneHud)
-    if (!/^NOTE\b/i.test(phoneHud) || /\bCARD\b/i.test(phoneHud)) {
-      throw new Error(`phone sheet HUD should say NOTE not CARD, got "${phoneHud}"`)
-    }
-    // Matching desk/phone Note 1 is captured in the note-pair block above
-    // (same OMR accept). Separate phone uploads can differ slightly run-to-run.
-    await shot(page, 'sheet-16b-note-practice-phone-rerun.png')
+    // Note 1 re-upload proof is in note-rerun; phone home/ready already shot above.
   })
 
   // Phone reject

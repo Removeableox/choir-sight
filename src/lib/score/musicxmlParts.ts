@@ -300,6 +300,58 @@ function rangeFit(byPart: Record<PartId, ScoreNote[]>): number {
   return total === 0 ? 0 : ok / total
 }
 
+function medianMidi(notes: ScoreNote[]): number | null {
+  if (!notes.length) return null
+  const sorted = notes.map((n) => n.midi).sort((a, b) => a - b)
+  return sorted[Math.floor(sorted.length / 2)]!
+}
+
+/**
+ * Choir stacking check: bass should sit below tenor below alto below soprano
+ * (medians). Catches octave-flip guesses that hand a singer the wrong line.
+ */
+export function voiceStackingOk(byPart: Record<PartId, ScoreNote[]>): boolean {
+  const S = medianMidi(byPart.soprano)
+  const A = medianMidi(byPart.alto)
+  const T = medianMidi(byPart.tenor)
+  const B = medianMidi(byPart.bass)
+  if (S == null || A == null || T == null || B == null) return false
+  // Allow a little overlap between adjacent parts, but not a flipped octave.
+  if (B > T + 3) return false
+  if (T > A + 3) return false
+  if (A > S + 3) return false
+  if (B > A) return false
+  if (B > S - 5) return false
+  return true
+}
+
+/** True when two SATB reads agree closely enough to practice (octave-strict). */
+export function satbReadsAgree(
+  a: ScoreDocument,
+  b: ScoreDocument,
+): boolean {
+  for (const part of PART_IDS) {
+    const left = a.byPart[part].map((n) => n.midi)
+    const right = b.byPart[part].map((n) => n.midi)
+    if (!midiSequencesAgree(left, right)) return false
+  }
+  return true
+}
+
+function midiSequencesAgree(a: number[], b: number[]): boolean {
+  if (!a.length || !b.length) return false
+  const lenSlack = Math.max(1, Math.floor(Math.max(a.length, b.length) * 0.15))
+  if (Math.abs(a.length - b.length) > lenSlack) return false
+  const n = Math.min(a.length, b.length)
+  let bad = 0
+  for (let i = 0; i < n; i++) {
+    const d = Math.abs(a[i]! - b[i]!)
+    // Octave-strict: more than a semitone of drift counts as disagreement.
+    if (d > 1) bad += 1
+  }
+  return bad / n <= 0.12
+}
+
 export type SatbParseFailure = 'not_satb' | 'unstable' | 'too_sparse'
 
 export type SatbParseResult =
@@ -360,6 +412,10 @@ export function parseMusicXmlSatb(xml: string): SatbParseResult {
 
   const fit = rangeFit(byPart)
   if (fit < 0.6) return { ok: false, reason: 'not_satb' }
+
+  // Octave / stacking sanity: medians must stay S ≥ A ≥ T ≥ B.
+  // A flipped octave on one staff often puts “bass” above tenor — refuse that guess.
+  if (!voiceStackingOk(byPart)) return { ok: false, reason: 'unstable' }
 
   const measureCount = Math.max(...events.map((e) => e.measure), 1)
   const fullFour = events.filter(
