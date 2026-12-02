@@ -137,8 +137,11 @@ export function HomeView({
         <div>
           <p className="eyebrow">Choir Sight · Season Dive</p>
           <h1 className="home-title">Hold Your Part</h1>
-          <p className="home-sub">
+          <p className="home-sub home-sub-full">
             Sight-read, lock the pitch, survive the choir — daily runs, combos, and section pride.
+          </p>
+          <p className="home-sub home-sub-phone">
+            Sight-read, lock the pitch, survive the choir.
           </p>
           <p className="home-part" data-testid="home-preferred-part">
             Singing as <strong>{part.label}</strong>

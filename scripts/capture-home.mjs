@@ -104,12 +104,22 @@ async function assertPhoneHomeLayout(page, label) {
     const hero = document.querySelector('.home-hero')
     const feature = document.querySelector('[data-testid="daily-feature"]')
     const meta = document.querySelector('.daily-meta')
+    const phoneSub = document.querySelector('.home-sub-phone')
+    const fullSub = document.querySelector('.home-sub-full')
     const db = daily?.getBoundingClientRect()
     const gb = gallery?.getBoundingClientRect()
     const hb = hero?.getBoundingClientRect()
     const fb = feature?.getBoundingClientRect()
     const mb = meta?.getBoundingClientRect()
     const safeBottom = vh - toolbarBand
+    const phoneSubStyle = phoneSub ? getComputedStyle(phoneSub) : null
+    const fullSubStyle = fullSub ? getComputedStyle(fullSub) : null
+    const phoneSubVisible = phoneSubStyle?.display !== 'none'
+    const tagline = (phoneSubVisible ? phoneSub?.textContent : fullSub?.textContent)?.trim() ?? ''
+    const clamped =
+      phoneSubVisible && phoneSub
+        ? phoneSub.scrollHeight > phoneSub.clientHeight + 2
+        : false
     return {
       vh,
       safeBottom,
@@ -122,6 +132,10 @@ async function assertPhoneHomeLayout(page, label) {
       featureH: fb ? Math.round(fb.height) : null,
       metaH: mb ? Math.round(mb.height) : null,
       metaWrapLines: mb ? Math.round(mb.height / 18) : null,
+      tagline,
+      taglineEndsEllipsis: /\.\.\.|…\s*$/.test(tagline),
+      taglineClamped: clamped,
+      phoneSubVisible,
     }
   }, SAFARI_TOOLBAR_BAND)
   console.log(label, 'layout', info)
@@ -130,13 +144,52 @@ async function assertPhoneHomeLayout(page, label) {
       `${label}: Start Daily not safely above Safari toolbar band (${JSON.stringify(info)})`,
     )
   }
-  if (info.heroH != null && info.heroH > 260) {
+  if (info.heroH != null && info.heroH > 280) {
     throw new Error(`${label}: hero still too tall (${info.heroH}px)`)
   }
   if (!info.galleryPeek) {
     throw new Error(`${label}: gallery should peek on first screen (${JSON.stringify(info)})`)
   }
+  if (!info.phoneSubVisible) {
+    throw new Error(`${label}: phone tagline should be visible`)
+  }
+  if (info.taglineEndsEllipsis || info.taglineClamped || /daily runs,\s*$/i.test(info.tagline)) {
+    throw new Error(`${label}: phone tagline truncated (${JSON.stringify(info.tagline)})`)
+  }
+  if (!/\.\s*$/.test(info.tagline) && !/[.!?]$/.test(info.tagline.trim())) {
+    throw new Error(`${label}: phone tagline should be a complete sentence (${info.tagline})`)
+  }
   return info
+}
+
+async function assertSettingsMetaVisible(page, label) {
+  const card = page.getByTestId('open-settings-home')
+  await card.scrollIntoViewIfNeeded()
+  await page.evaluate(() => {
+    document
+      .querySelector('[data-testid="open-settings-home"] .gallery-card-meta')
+      ?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  })
+  await page.waitForTimeout(150)
+  const info = await page.evaluate(() => {
+    const cardEl = document.querySelector('[data-testid="open-settings-home"]')
+    const meta = cardEl?.querySelector('.gallery-card-meta')
+    const r = meta?.getBoundingClientRect()
+    return {
+      text: meta?.textContent?.trim() ?? '',
+      inView: !!(r && r.top >= 0 && r.bottom <= window.innerHeight),
+      top: r ? Math.round(r.top) : null,
+      bottom: r ? Math.round(r.bottom) : null,
+      vh: window.innerHeight,
+    }
+  })
+  console.log(label, 'settings-meta', info)
+  if (!/\d+\s*min goal/i.test(info.text)) {
+    throw new Error(`${label}: Settings meta missing goal text (${info.text})`)
+  }
+  if (!info.inView) {
+    throw new Error(`${label}: Settings meta not in viewport (${JSON.stringify(info)})`)
+  }
 }
 
 const browser = await webkit.launch({ headless: true })
@@ -159,8 +212,7 @@ try {
     await page.waitForTimeout(400)
     await assertPhoneHomeLayout(page, 'seeded-first')
     await shot(page, '01-phone-seeded-first')
-    await page.locator('[data-testid="home-gallery"]').scrollIntoViewIfNeeded()
-    await page.waitForTimeout(200)
+    await assertSettingsMetaVisible(page, 'seeded-gallery')
     await shot(page, '02-phone-seeded-gallery')
     await page.locator('[data-testid="level-map"]').evaluate((el) => {
       el.scrollIntoView({ block: 'start', behavior: 'instant' })
@@ -184,8 +236,7 @@ try {
     await page.waitForTimeout(400)
     await assertPhoneHomeLayout(page, 'guest-first')
     await shot(page, '04-phone-guest-first')
-    await page.locator('[data-testid="home-gallery"]').scrollIntoViewIfNeeded()
-    await page.waitForTimeout(200)
+    await assertSettingsMetaVisible(page, 'guest-gallery')
     await shot(page, '05-phone-guest-gallery')
     await context.close()
   }

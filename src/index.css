@@ -173,6 +173,11 @@ body {
   margin: 0.4rem 0 0;
 }
 
+/* Phone gets a short complete line; desktop keeps the full tagline. */
+.home-sub-phone {
+  display: none;
+}
+
 .home-hero {
   display: grid;
   gap: 1rem;
@@ -260,8 +265,8 @@ body {
   }
 
   .gallery-card {
-    min-height: 7.25rem;
-    padding: 0.7rem 0.65rem;
+    min-height: 0;
+    padding: 0.7rem 0.65rem 0.75rem;
   }
 
   .rank-bearing {
@@ -341,9 +346,9 @@ body {
 
 @media (max-width: 520px) {
   .gallery-card {
-    min-height: 6.6rem;
-    padding: 0.65rem 0.6rem;
-    gap: 0.22rem;
+    min-height: 0;
+    padding: 0.6rem 0.55rem 0.7rem;
+    gap: 0.2rem;
   }
 
   .gallery-card-title {
@@ -2990,14 +2995,17 @@ body {
     letter-spacing: -0.015em;
   }
 
-  .home-sub {
+  .home-sub-full {
+    display: none;
+  }
+
+  .home-sub-phone {
+    display: block;
     margin-top: 0.18rem;
-    font-size: 0.74rem;
-    line-height: 1.28;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    overflow: hidden;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    /* Complete sentence — never mid-line ellipsis. */
+    overflow: visible;
   }
 
   .home-part {
@@ -3084,18 +3092,34 @@ body {
   }
 
   .gallery-card-icon {
-    width: 2.05rem;
-    height: 2.05rem;
+    width: 1.95rem;
+    height: 1.95rem;
     border-radius: 10px;
     margin-bottom: 0;
   }
 
   .gallery-card {
-    min-height: 6.35rem;
+    /* Grow with content so Settings meta is never clipped. */
+    min-height: 0;
+    height: auto;
+    overflow: visible;
+    align-content: start;
+    padding-bottom: 0.7rem;
+  }
+
+  .gallery-card-blurb {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
   }
 
   .gallery-card-meta {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
+    margin-top: 0.3rem;
+    /* Keep gold meta inside the card, not hanging under a tight min-height. */
+    position: relative;
+    z-index: 1;
   }
 
   .level-map.panel-game {
