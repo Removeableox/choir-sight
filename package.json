@@ -20,6 +20,7 @@
     "capture:webkit": "node scripts/capture-webkit.mjs",
     "test:webkit": "node scripts/capture-webkit.mjs",
     "capture:home": "node scripts/capture-home.mjs",
+    "capture:gallery": "node scripts/capture-gallery.mjs",
     "capture:multipage": "node scripts/capture-multipage.mjs",
     "test:e2e": "node scripts/capture-r11.mjs"
   },

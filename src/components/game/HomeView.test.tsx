@@ -64,6 +64,8 @@ describe('HomeView action gallery', () => {
     const onLines = vi.fn()
     renderHome({ onLines, onSheet: vi.fn() })
     expect(screen.getByTestId('home-gallery')).toBeTruthy()
+    expect(screen.getByTestId('gallery-practice')).toBeTruthy()
+    expect(screen.getByTestId('gallery-tools')).toBeTruthy()
     expect(screen.queryByTestId('hub-rows')).toBeNull()
     expect(screen.queryByTestId('daily-goal-card')).toBeNull()
 
@@ -81,6 +83,9 @@ describe('HomeView action gallery', () => {
     ]) {
       expect(screen.getByTestId(id)).toBeTruthy()
     }
+
+    expect(screen.getByTestId('free-practice').className).toMatch(/gallery-card--practice/)
+    expect(screen.getByTestId('open-settings-home').className).toMatch(/gallery-card--tool/)
 
     expect(screen.getByRole('heading', { name: 'Hold Your Part' })).toBeTruthy()
     expect(screen.getByTestId('daily-feature')).toBeTruthy()

@@ -207,97 +207,118 @@ export function HomeView({
       )}
 
       <section className="home-gallery" data-testid="home-gallery" aria-label="Practice and tools">
-        <GalleryCard
-          testId="free-practice"
-          icon={<Play size={22} />}
-          title="Free Practice"
-          blurb="Open mic, any key — warm up your ear"
-          meta={formatPracticeDuration(todayMs) + ' today'}
-          onOpen={onFree}
-        />
-        {onLines && (
-          <GalleryCard
-            testId="steps-jumps"
-            icon={<MoveVertical size={22} />}
-            title="Steps & jumps"
-            blurb="Short lines — lock each note as you move"
-            meta="3–5 notes"
-            onOpen={onLines}
-          />
-        )}
-        {onSheet && (
-          <GalleryCard
-            testId="sing-from-score"
-            icon={<ScanLine size={22} />}
-            title="Sing from a score"
-            blurb="Upload a choir page and practice your part"
-            meta="Photo or PDF"
-            onOpen={onSheet}
-          />
-        )}
-        {onWeakSpots && (
-          <GalleryCard
-            testId="weak-spots"
-            icon={<Crosshair size={22} />}
-            title="Weak Spots"
-            blurb="Drill the notes that still trip you up"
-            meta={weakMeta}
-            onOpen={onWeakSpots}
-          />
-        )}
-        {onStats && (
-          <GalleryCard
-            testId="open-stats"
-            icon={<BarChart3 size={22} />}
-            title="Stats"
-            blurb="Locks, mastery, and how your ear is growing"
-            meta={`${progress.totalLocks} locks`}
-            onOpen={onStats}
-          />
-        )}
-        <GalleryCard
-          testId="open-trophies"
-          icon={<Trophy size={22} />}
-          title="Trophies"
-          blurb="Earn badges as you lock, streak, and clear levels"
-          meta={`${unlockedCount}/${ACHIEVEMENTS.length} earned`}
-          onOpen={onTrophies}
-        />
-        <GalleryCard
-          testId="share-app"
-          icon={<Share2 size={22} />}
-          title="Share app"
-          blurb="Send Choir Sight to a section mate"
-          onOpen={() => void onShare()}
-        />
-        {onHelp && (
-          <GalleryCard
-            testId="open-help"
-            icon={<HelpCircle size={22} />}
-            title="Help"
-            blurb="How locking, stars, and the choir work"
-            onOpen={onHelp}
-          />
-        )}
-        {onAbout && (
-          <GalleryCard
-            testId="open-about"
-            icon={<Info size={22} />}
-            title="About"
-            blurb="What this app is and who it’s for"
-            onOpen={onAbout}
-          />
-        )}
-        {onSettings && (
-          <GalleryCard
-            testId="open-settings-home"
-            icon={<Settings size={22} />}
-            title="Settings"
-            blurb="Voice part, distractor, and daily practice goal"
-            meta={`${progress.dailyGoalMinutes} min goal`}
-            onOpen={onSettings}
-          />
-        )}
+        <div className="gallery-practice" data-testid="gallery-practice">
+          <p className="gallery-label">Practice</p>
+          <div className="gallery-practice-grid">
+            <GalleryCard
+              testId="free-practice"
+              tone="practice"
+              icon={<Play size={22} />}
+              title="Free Practice"
+              blurb="Open mic, any key — warm up your ear"
+              meta={formatPracticeDuration(todayMs) + ' today'}
+              onOpen={onFree}
+            />
+            {onLines && (
+              <GalleryCard
+                testId="steps-jumps"
+                tone="practice"
+                icon={<MoveVertical size={22} />}
+                title="Steps & jumps"
+                blurb="Short lines — lock each note as you move"
+                meta="3–5 notes"
+                onOpen={onLines}
+              />
+            )}
+            {onSheet && (
+              <GalleryCard
+                testId="sing-from-score"
+                tone="practice"
+                icon={<ScanLine size={22} />}
+                title="Sing from a score"
+                blurb="Upload a choir page and practice your part"
+                meta="Photo or PDF"
+                onOpen={onSheet}
+              />
+            )}
+            {onWeakSpots && (
+              <GalleryCard
+                testId="weak-spots"
+                tone="practice"
+                icon={<Crosshair size={22} />}
+                title="Weak Spots"
+                blurb="Drill the notes that still trip you up"
+                meta={weakMeta}
+                onOpen={onWeakSpots}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="gallery-tools" data-testid="gallery-tools">
+          <p className="gallery-label">Tools</p>
+          <div className="gallery-tools-grid">
+            {onStats && (
+              <GalleryCard
+                testId="open-stats"
+                tone="tool"
+                icon={<BarChart3 size={20} />}
+                title="Stats"
+                blurb="Locks, mastery, and how your ear is growing"
+                meta={`${progress.totalLocks} locks`}
+                onOpen={onStats}
+              />
+            )}
+            <GalleryCard
+              testId="open-trophies"
+              tone="tool"
+              icon={<Trophy size={20} />}
+              title="Trophies"
+              blurb="Earn badges as you lock, streak, and clear levels"
+              meta={`${unlockedCount}/${ACHIEVEMENTS.length} earned`}
+              onOpen={onTrophies}
+            />
+            <GalleryCard
+              testId="share-app"
+              tone="tool"
+              icon={<Share2 size={20} />}
+              title="Share app"
+              blurb="Send Choir Sight to a section mate"
+              onOpen={() => void onShare()}
+            />
+            {onHelp && (
+              <GalleryCard
+                testId="open-help"
+                tone="tool"
+                icon={<HelpCircle size={20} />}
+                title="Help"
+                blurb="How locking, stars, and the choir work"
+                onOpen={onHelp}
+              />
+            )}
+            {onAbout && (
+              <GalleryCard
+                testId="open-about"
+                tone="tool"
+                icon={<Info size={20} />}
+                title="About"
+                blurb="What this app is and who it’s for"
+                onOpen={onAbout}
+              />
+            )}
+            {onSettings && (
+              <GalleryCard
+                testId="open-settings-home"
+                tone="tool"
+                icon={<Settings size={20} />}
+                title="Settings"
+                blurb="Voice part, distractor, and daily practice goal"
+                meta={`${progress.dailyGoalMinutes} min goal`}
+                onOpen={onSettings}
+              />
+            )}
+          </div>
+        </div>
       </section>
       {shareMsg && (
         <p className="share-toast" role="status" data-testid="share-toast">
@@ -386,6 +407,7 @@ function GalleryCard({
   blurb,
   meta,
   onOpen,
+  tone = 'practice',
 }: {
   testId: string
   icon: ReactNode
@@ -393,11 +415,12 @@ function GalleryCard({
   blurb: string
   meta?: string
   onOpen: () => void
+  tone?: 'practice' | 'tool'
 }) {
   return (
     <button
       type="button"
-      className="gallery-card"
+      className={`gallery-card gallery-card--${tone}`}
       onClick={onOpen}
       data-testid={testId}
       aria-label={title}
