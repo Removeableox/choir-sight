@@ -19,6 +19,7 @@
     "capture:lines": "node scripts/capture-lines.mjs",
     "capture:webkit": "node scripts/capture-webkit.mjs",
     "test:webkit": "node scripts/capture-webkit.mjs",
+    "capture:home": "node scripts/capture-home.mjs",
     "test:e2e": "node scripts/capture-r11.mjs"
   },
   "dependencies": {

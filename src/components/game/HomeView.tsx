@@ -166,19 +166,20 @@ export function HomeView({
           <p className="daily-date" data-testid="daily-date">
             {today} · same seed for everyone today
           </p>
-          <div className="daily-meta">
-            <span className="pill-fire" data-testid="streak-label">
-              <Flame size={14} />{' '}
+          <ul className="daily-meta" aria-label="Daily run status">
+            <li className="daily-chip pill-fire" data-testid="streak-label">
+              <Flame size={14} aria-hidden />
               {progress.dailyStreak > 0 ? `${progress.dailyStreak}d streak` : 'Hit today’s goal'}
-            </span>
-            <span className="daily-best">
-              Best today: {progress.todayBestScore > 0 ? `${progress.todayBestScore} pts` : '—'}
+            </li>
+            <li className="daily-chip daily-best">
+              Best today:{' '}
+              {progress.todayBestScore > 0 ? `${progress.todayBestScore} pts` : '—'}
               {progress.todayBestStars > 0 ? ` · ${progress.todayBestStars}★` : ''}
-            </span>
-          </div>
-          <p className="daily-goal-line" data-testid="goal-progress-label">
-            {goalJustReached || goal.reached ? '★ Practice goal met — streak safe' : goalLine}
-          </p>
+            </li>
+            <li className="daily-chip daily-goal-line" data-testid="goal-progress-label">
+              {goalJustReached || goal.reached ? '★ Practice goal met — streak safe' : goalLine}
+            </li>
+          </ul>
         </div>
         <button
           type="button"

@@ -59,7 +59,14 @@ body {
   opacity: 1;
   width: min(1100px, 100%);
   margin: 0 auto;
-  padding: 0.85rem 0.85rem 1.5rem;
+  /* Extra bottom pad so iOS Safari’s floating toolbar doesn’t cover CTAs. */
+  padding: 0.85rem 0.85rem max(1.75rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem));
+}
+
+.game-home {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .panel-game,
@@ -334,22 +341,23 @@ body {
 
 @media (max-width: 520px) {
   .gallery-card {
-    min-height: 7.5rem;
-    padding: 0.75rem 0.7rem;
-    gap: 0.28rem;
+    min-height: 6.6rem;
+    padding: 0.65rem 0.6rem;
+    gap: 0.22rem;
   }
 
   .gallery-card-title {
-    font-size: 1.08rem;
+    font-size: 1.02rem;
   }
 
   .gallery-card-blurb {
-    font-size: 0.8rem;
+    font-size: 0.76rem;
+    line-height: 1.28;
   }
 }
 
 .daily-goal-line {
-  margin: 0.45rem 0 0;
+  margin: 0;
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--ink-soft);
@@ -381,17 +389,36 @@ body {
 }
 
 .daily-meta {
+  list-style: none;
+  margin: 0.55rem 0 0;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-top: 0.55rem;
+  gap: 0.4rem;
   align-items: center;
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+}
+
+.daily-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  line-height: 1.2;
+  max-width: 100%;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--stroke) 85%, transparent);
+  background: rgba(0, 0, 0, 0.18);
 }
 
 .daily-best {
   color: var(--ink-soft);
+}
+
+.daily-chip.daily-goal-line {
+  border-radius: 10px;
 }
 
 .daily-start {
@@ -456,7 +483,6 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  margin-left: 0.35rem;
   color: var(--flame);
 }
 
@@ -510,15 +536,26 @@ body {
 
 @media (max-width: 480px) {
   .level-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .level-tile {
+    padding: 0.55rem 0.5rem 0.6rem;
   }
 
   .level-tile strong {
-    font-size: 1rem;
+    font-size: 0.88rem;
+    line-height: 1.15;
   }
 
   .level-tile p {
-    font-size: 0.82rem;
+    margin: 0.22rem 0 0.4rem;
+    font-size: 0.7rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
 }
 
@@ -2926,27 +2963,155 @@ body {
   width: min(760px, 100%);
 }
 
+/* Phone home: tighter hierarchy so Daily Start clears iOS Safari’s toolbar. */
 @media (max-width: 520px) {
-  .home-gallery {
-    gap: 0.55rem;
+  .game-frame {
+    padding: 0.55rem 0.65rem max(5.75rem, calc(env(safe-area-inset-bottom, 0px) + 5rem));
+  }
+
+  .home-top-row {
+    margin-bottom: 0.3rem;
+  }
+
+  .home-hero.panel-game {
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+    padding: 0.55rem 0.65rem 0.6rem;
+  }
+
+  .home-hero .eyebrow {
+    margin-bottom: 0.08rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.13em;
+  }
+
+  .home-title {
+    font-size: 1.42rem;
+    letter-spacing: -0.015em;
+  }
+
+  .home-sub {
+    margin-top: 0.18rem;
+    font-size: 0.74rem;
+    line-height: 1.28;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+
+  .home-part {
+    margin-top: 0.22rem;
+    font-size: 0.78rem;
   }
 
   .rank-card {
-    padding: 0.75rem 0.8rem;
+    padding: 0.42rem 0.55rem 0.48rem;
+  }
+
+  .rank-badge {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.5rem;
+  }
+
+  /* Bearing is flavour — drop on phone to reclaim a full line. */
+  .rank-bearing {
+    display: none;
+  }
+
+  .xp-row {
+    margin-top: 0.28rem;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+  }
+
+  .xp-track {
+    height: 7px;
+  }
+
+  .daily-feature.panel-game {
+    gap: 0.48rem;
+    margin-bottom: 0.55rem;
+    padding: 0.55rem 0.65rem 0.6rem;
+  }
+
+  .daily-feature .eyebrow {
+    margin-bottom: 0.05rem;
+    font-size: 0.6rem;
+  }
+
+  .daily-feature h2 {
+    margin: 0.02rem 0 0.1rem;
+    font-size: 1.18rem;
+    line-height: 1.08;
+  }
+
+  .daily-date {
+    font-size: 0.72rem;
+  }
+
+  .daily-meta {
+    margin-top: 0.35rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.3rem;
+    font-size: 0.72rem;
+  }
+
+  .daily-chip {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0.16rem 0.5rem;
+  }
+
+  .daily-chip.daily-goal-line {
+    grid-column: 1 / -1;
+  }
+
+  .daily-start {
+    width: 100%;
+    justify-self: stretch;
+    justify-content: center;
+    min-height: 2.7rem;
+    padding-inline: 0.85rem;
+    font-size: 0.88rem;
+  }
+
+  .home-gallery {
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
   }
 
   .gallery-card-icon {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2.05rem;
+    height: 2.05rem;
     border-radius: 10px;
+    margin-bottom: 0;
   }
 
   .gallery-card {
-    min-height: 7.1rem;
+    min-height: 6.35rem;
   }
 
   .gallery-card-meta {
-    font-size: 0.74rem;
+    font-size: 0.7rem;
+  }
+
+  .level-map.panel-game {
+    padding: 0.75rem 0.7rem;
+  }
+
+  .level-map-head {
+    margin-bottom: 0.55rem;
+  }
+
+  .level-map-head h2 {
+    font-size: 1rem;
+  }
+
+  .campaign-meta {
+    font-size: 0.78rem;
   }
 }
 
