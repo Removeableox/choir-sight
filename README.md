@@ -47,7 +47,7 @@ Choir Sight uses [homr-web](https://github.com/jymen/homr-web) (AGPL-3.0; see `L
 
 **Reads well:** clear, straight-on printed hymn-style grand staff with S+A on the treble staff and T+B on the bass staff (chorded voices).
 
-**Usually rejects:** non-music photos, blurry/angled shots it can’t trust, open-score pages with unnamed “Voice” parts, and layouts that don’t yield balanced SATB.
+**Usually rejects:** non-music photos, blurry/angled shots it can’t trust, dense published chorales it can’t read confidently, open-score pages with unnamed “Voice” parts, and layouts that don’t yield balanced SATB. Clear crowded scans get a density tip — not “hold the phone steady.”
 
 ```bash
 npm run omr:models   # fetch ONNX models into public/models (gitignored)

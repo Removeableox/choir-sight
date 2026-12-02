@@ -28,6 +28,15 @@ describe('note & phrase generation', () => {
     }
   })
 
+  it('keeps a singleton forcePool even when avoidMidi matches it', () => {
+    const note = generateSingleNote('bass', KEYS.C, {
+      forcePool: [43],
+      avoidMidi: 43,
+      chromatic: true,
+    })
+    expect(note.midi).toBe(43)
+  })
+
   it('supports chromatic generation', () => {
     const rng = randomSeeded(3)
     const notes = Array.from({ length: 50 }, () =>

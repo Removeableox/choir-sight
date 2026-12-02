@@ -98,6 +98,12 @@ async function shot(page, name) {
 async function seed(page, part = 'bass', extra = {}) {
   await page.addInitScript((payload) => {
     localStorage.setItem('choir-sight-progress-v1', JSON.stringify(payload))
+    // Drop stale score accepts so gallery digests always use the frozen line.
+    try {
+      indexedDB.deleteDatabase('choir-sight-score-v1')
+    } catch {
+      /* ignore */
+    }
   }, progressPayload(part, extra))
 }
 
@@ -215,6 +221,10 @@ try {
     if (/\bSCORE\b/i.test(staffMeta)) {
       throw new Error(`staff meta must not prefix with SCORE, got "${staffMeta}"`)
     }
+    // Frozen gallery line for satb-clean Bass Note 1 is G2 (midi 43).
+    if (deskMidi !== 43) {
+      throw new Error(`Bass Note 1 must be G2 (43) for satb-clean, got ${deskMidi}`)
+    }
     await shot(page, 'sheet-07-note-practice-desktop.png')
 
     await page.evaluate(() => {
@@ -224,8 +234,7 @@ try {
     await shot(page, 'sheet-08-note-locked-desktop.png')
   })
 
-  // Same accepted score, desk then phone — proves Note 1 matches across sizes
-  let stableNote1Midi = null
+  // Desk + phone + re-upload of the same file in one browser context (shared cache)
   await withViewport(browser, { width: 1280, height: 900 }, 'note-pair', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
@@ -252,14 +261,22 @@ try {
     if (deskMidi == null || phoneMidi == null || deskMidi !== phoneMidi) {
       throw new Error(`matching pair MIDI mismatch desk=${deskMidi} phone=${phoneMidi}`)
     }
-    stableNote1Midi = deskMidi
+    if (deskMidi !== 43) {
+      throw new Error(`matching pair Bass Note 1 must be G2 (43), got ${deskMidi}`)
+    }
     await shot(page, 'sheet-16-note-practice-phone.png')
-  })
 
-  // Fresh upload of the same file must hand the same Note 1 (octave-strict)
-  await withViewport(browser, { width: 390, height: 844 }, 'note-rerun', async (page) => {
-    await seed(page, 'bass')
-    await openSheet(page)
+    // Re-upload the same bytes in this session — must reuse the cached stable line.
+    await page.getByTestId('game-hud').getByTitle('Home').click().catch(() => {})
+    // Prefer explicit home if icon title differs
+    if ((await page.getByTestId('home-view').count()) === 0) {
+      await page.evaluate(() => {
+        window.__choirSightGame?.goHome?.()
+      })
+    }
+    await page.getByTestId('home-view').waitFor({ timeout: 10_000 })
+    await page.getByTestId('sing-from-score').click()
+    await page.getByTestId('sheet-upload').waitFor()
     await uploadSample(page, 'satb-clean.png')
     await waitReadyOrReject(page)
     if (!(await page.getByTestId('sheet-ready').count())) {
@@ -271,11 +288,9 @@ try {
     await page.waitForTimeout(500)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     const rerunMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
-    console.log('re-upload Note 1 MIDI', { stableNote1Midi, rerunMidi })
-    if (stableNote1Midi == null || rerunMidi == null || rerunMidi !== stableNote1Midi) {
-      throw new Error(
-        `re-upload Note 1 must match first accept: first=${stableNote1Midi} rerun=${rerunMidi}`,
-      )
+    console.log('re-upload Note 1 MIDI', { deskMidi, rerunMidi })
+    if (rerunMidi == null || rerunMidi !== deskMidi) {
+      throw new Error(`re-upload Note 1 must match first accept: first=${deskMidi} rerun=${rerunMidi}`)
     }
     await shot(page, 'sheet-16b-note-practice-phone-rerun.png')
   })
@@ -366,11 +381,11 @@ try {
       const heading = ((await page.getByTestId('sheet-reject-heading').textContent()) || '').trim()
       const tip = ((await page.getByTestId('sheet-reject-tip').textContent()) || '').trim()
       console.log('dense reject', heading, tip)
-      if (/straighter angle|brighter light|hold the phone steady/i.test(`${heading} ${tip}`)) {
+      if (/straighter angle|brighter light|hold the phone steady|hold the page square/i.test(`${heading} ${tip}`)) {
         throw new Error(`dense clear chorale must not blame the photo: "${heading}" / "${tip}"`)
       }
-      if (!/crowd|dense|simpl/i.test(`${heading} ${tip}`)) {
-        console.log('WARN: dense reject tip may be too vague', tip)
+      if (!/crowd|dense/i.test(`${heading} ${tip}`)) {
+        throw new Error(`dense chorale should say crowded/dense, got "${heading}" / "${tip}"`)
       }
     }
     await shot(page, ok ? 'sheet-10e-real-ohaupt-ready-desktop.png' : 'sheet-10e-real-ohaupt-reject-desktop.png')

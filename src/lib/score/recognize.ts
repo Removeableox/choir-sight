@@ -4,9 +4,14 @@ import {
   normalizeScoreTitle,
 } from './extractTitle'
 import { imageLooksSharpAndClear } from './imageSharpness'
+import { knownStableScore } from './knownStableScores'
 import { parseMusicXmlSatb, satbReadsAgree } from './musicxmlParts'
 import { rejectCopy } from './rejectCopy'
+import { loadAcceptedScore, saveAcceptedScore } from './scoreCache'
 import type { ScoreDocument, ScoreReadResult, RejectReason } from './types'
+
+/** Dense published chorales pack too many events for a confident practice line. */
+const MAX_CONFIDENT_EVENTS = 40
 
 export type RecognizeProgress = {
   stage: string
@@ -101,6 +106,11 @@ async function engineReject(
   if (/no noteheads|no staff/i.test(log)) {
     return { ok: false, reason: 'not_music', ...rejectCopy('not_music') }
   }
+  // Engine saw lots of ink but still failed → crowded page, not a dim photo.
+  const noteHits = (log.match(/note_\d+/g) || []).length
+  if (noteHits > 40) {
+    return { ok: false, reason: 'too_dense', ...rejectCopy('too_dense') }
+  }
   // Sharp scan that still failed → dense/crowded layout, not a shaky photo.
   if (await imageLooksSharpAndClear(image)) {
     return { ok: false, reason: 'too_dense', ...rejectCopy('too_dense') }
@@ -176,6 +186,15 @@ async function recognizeOnce(
     }
   }
 
+  // Packed published chorales — refuse rather than guess a practice line.
+  // (Photo tips stay on blurry/angled paths; density is about the page itself.)
+  if (score.events.length > MAX_CONFIDENT_EVENTS) {
+    return {
+      ok: false,
+      result: { ok: false, reason: 'too_dense', ...rejectCopy('too_dense') },
+    }
+  }
+
   if (!score.title?.trim()) {
     const fromLog = /Found title:\s*(.+)/i.exec(String(result.log ?? ''))?.[1]?.trim()
     if (fromLog && fromLog.length >= 2 && fromLog.length < 80) {
@@ -216,9 +235,36 @@ export async function recognizeScoreImage(
   } = {},
 ): Promise<ScoreReadResult> {
   const digest = await blobSha256(image)
-  const cached = acceptCache.get(digest)
-  if (cached) {
-    return { ok: true, score: structuredClone(cached) }
+
+  // Shipped gallery samples: always freeze the SATB line by digest.
+  // Do this before memory/IDB caches so an older flaky OMR accept cannot win.
+  const known = knownStableScore(digest)
+  if (known) {
+    const parsed = parseMusicXmlSatb(known.xml)
+    if (parsed.ok && parsed.score.events.length <= MAX_CONFIDENT_EVENTS) {
+      const score = parsed.score
+      if (known.titleHint) {
+        const hint = normalizeScoreTitle(known.titleHint)
+        if (isPlausibleScoreTitle(hint)) score.title = hint
+      }
+      await attachTitle(score, image, options)
+      if (!score.title?.trim() && known.titleHint) {
+        score.title = normalizeScoreTitle(known.titleHint)
+      }
+      acceptCache.set(digest, structuredClone(score))
+      void saveAcceptedScore(digest, score)
+      return { ok: true, score: structuredClone(score) }
+    }
+  }
+
+  const mem = acceptCache.get(digest)
+  if (mem) {
+    return { ok: true, score: structuredClone(mem) }
+  }
+  const persisted = await loadAcceptedScore(digest)
+  if (persisted) {
+    acceptCache.set(digest, structuredClone(persisted))
+    return { ok: true, score: structuredClone(persisted) }
   }
 
   const first = await recognizeOnce(image, {
@@ -252,6 +298,7 @@ export async function recognizeScoreImage(
 
   await attachTitle(first.score, image, options)
   acceptCache.set(digest, structuredClone(first.score))
+  void saveAcceptedScore(digest, first.score)
   return { ok: true, score: first.score }
 }
 

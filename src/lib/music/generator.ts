@@ -70,7 +70,9 @@ export function generateSingleNote(
   if (candidates.length === 0) {
     candidates = midisInRange(part, key, chromatic, minMidi, maxMidi)
   }
-  if (avoidMidi !== null) {
+  // When a caller forced an exact pool (sheet practice), never avoid it —
+  // falling back to the open range would hand the singer the wrong written note.
+  if (avoidMidi !== null && !(forcePool?.length === 1 && forcePool[0] === avoidMidi)) {
     const filtered = candidates.filter((m) => m !== avoidMidi)
     if (filtered.length > 0) candidates = filtered
   }

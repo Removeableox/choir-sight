@@ -257,8 +257,8 @@ export default function App() {
           const ms = Math.max(700, note.durationBeats * 1000)
           sheetMelodyTimerRef.current = window.setTimeout(() => {
             if (sheetLockedThisCardRef.current) return
+            // Advance the sheet index only — forcePool sync rebuilds the target.
             game.skipCard()
-            practice.nextCard()
           }, ms)
         }
       }
@@ -266,6 +266,11 @@ export default function App() {
     if (pendingAdvance.current) {
       pendingAdvance.current = false
       if (practice.pauseAdvance) return
+      // Sheet targets come from forcePool on cardIndex; avoiding the prior midi
+      // would replace the written note with a random pitch in range.
+      if (game.run.mode === 'sheet') {
+        return () => clearSheetMelodyTimer()
+      }
       const t = window.setTimeout(() => practice.nextCard(), 280)
       return () => window.clearTimeout(t)
     }
@@ -352,7 +357,9 @@ export default function App() {
         forcePool: [notes[0]!.midi],
         adaptive: false,
       })
-      window.setTimeout(() => practice.nextCard(), 50)
+      // Do not call nextCard() here: it passes avoidMidi and would skip the
+      // forced score pitch, falling back to a random bass note. applyConfig +
+      // the cardIndex effect rebuild the target from forcePool.
     },
     [game, practice],
   )

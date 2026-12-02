@@ -325,6 +325,18 @@ export function voiceStackingOk(byPart: Record<PartId, ScoreNote[]>): boolean {
   return true
 }
 
+/** Absolute register check for hymn-style grand-staff SATB. */
+export function hymnRegistersOk(byPart: Record<PartId, ScoreNote[]>): boolean {
+  const S = medianMidi(byPart.soprano)
+  const B = medianMidi(byPart.bass)
+  if (S == null || B == null) return false
+  // Bass should not sit around mid-staff treble territory.
+  if (B > 55) return false // above G3
+  // Soprano should clear the bass by roughly an octave-ish.
+  if (S - B < 10) return false
+  return true
+}
+
 /** True when two SATB reads agree closely enough to practice (octave-strict). */
 export function satbReadsAgree(
   a: ScoreDocument,
@@ -416,6 +428,12 @@ export function parseMusicXmlSatb(xml: string): SatbParseResult {
   // Octave / stacking sanity: medians must stay S ≥ A ≥ T ≥ B.
   // A flipped octave on one staff often puts “bass” above tenor — refuse that guess.
   if (!voiceStackingOk(byPart)) return { ok: false, reason: 'unstable' }
+
+  // Grand-staff hymns sit in choir registers. A “bass” median up near C4 usually
+  // means the reader flipped an octave — refuse rather than hand Caleb the wrong line.
+  if (layout === 'grand-staff-satb' && !hymnRegistersOk(byPart)) {
+    return { ok: false, reason: 'unstable' }
+  }
 
   const measureCount = Math.max(...events.map((e) => e.measure), 1)
   const fullFour = events.filter(

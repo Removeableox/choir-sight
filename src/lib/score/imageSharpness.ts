@@ -47,8 +47,29 @@ export async function imageLooksSharpAndClear(image: Blob): Promise<boolean> {
     if (n < 100) return false
     const mean = sum / n
     const variance = sumSq / n - mean * mean
+
+    // Global contrast: clean scans have a wide gray spread; dim/muddy shots do not.
+    let gMin = 255
+    let gMax = 0
+    let gSum = 0
+    for (let i = 0; i < gray.length; i++) {
+      const v = gray[i]!
+      if (v < gMin) gMin = v
+      if (v > gMax) gMax = v
+      gSum += v
+    }
+    const gMean = gSum / gray.length
+    let gVar = 0
+    for (let i = 0; i < gray.length; i++) {
+      const d = gray[i]! - gMean
+      gVar += d * d
+    }
+    gVar /= gray.length
+    const contrastOk = gMax - gMin > 80 && gVar > 900
+
     // Empirically: soft phone blur sits much lower; clean scans/print PNGs are high.
-    return variance > 180
+    // Accept either strong edge energy or high overall contrast (dense engraved scans).
+    return variance > 90 || (contrastOk && variance > 35)
   } catch {
     return false
   }
