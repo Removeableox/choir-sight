@@ -207,7 +207,6 @@ try {
     if (!hudTitle || /clef reader/i.test(hudTitle)) {
       throw new Error(`sheet HUD should show piece title, got "${hudTitle}"`)
     }
-    globalThis.__sheetDeskMidi = deskMidi
     await shot(page, 'sheet-07-note-practice-desktop.png')
 
     await page.evaluate(() => {
@@ -215,6 +214,32 @@ try {
     })
     await page.waitForTimeout(900)
     await shot(page, 'sheet-08-note-locked-desktop.png')
+  })
+
+  // Same accepted score, desk then phone — proves Note 1 matches across sizes
+  await withViewport(browser, { width: 1280, height: 900 }, 'note-pair', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'satb-clean.png')
+    await waitReadyOrReject(page)
+    if (!(await page.getByTestId('sheet-ready').count())) {
+      throw new Error('satb-clean required for matching note-pair shots')
+    }
+    await page.getByTestId('sheet-mode-note').click()
+    await page.getByTestId('sheet-start').click()
+    await page.getByTestId('play-view').waitFor()
+    await page.waitForTimeout(500)
+    await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
+    const deskMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
+    await shot(page, 'sheet-07-note-practice-desktop.png')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(400)
+    const phoneMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
+    console.log('matching note-pair MIDI', { deskMidi, phoneMidi })
+    if (deskMidi == null || phoneMidi == null || deskMidi !== phoneMidi) {
+      throw new Error(`matching pair MIDI mismatch desk=${deskMidi} phone=${phoneMidi}`)
+    }
+    await shot(page, 'sheet-16-note-practice-phone.png')
   })
 
   // Sections on a long page (First half / Second half)
@@ -396,22 +421,14 @@ try {
     await page.getByTestId('play-view').waitFor()
     await page.waitForTimeout(500)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
-    const phoneMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
     const phoneHud = ((await page.getByTestId('round-progress').textContent()) || '').trim()
-    console.log('phone note-practice', { phoneMidi, phoneHud, deskMidi: globalThis.__sheetDeskMidi })
+    console.log('phone note-practice HUD', phoneHud)
     if (!/^NOTE\b/i.test(phoneHud) || /\bCARD\b/i.test(phoneHud)) {
       throw new Error(`phone sheet HUD should say NOTE not CARD, got "${phoneHud}"`)
     }
-    if (
-      globalThis.__sheetDeskMidi != null &&
-      phoneMidi != null &&
-      globalThis.__sheetDeskMidi !== phoneMidi
-    ) {
-      throw new Error(
-        `desk/phone Note 1 MIDI mismatch: desk=${globalThis.__sheetDeskMidi} phone=${phoneMidi}`,
-      )
-    }
-    await shot(page, 'sheet-16-note-practice-phone.png')
+    // Matching desk/phone Note 1 is captured in the note-pair block above
+    // (same OMR accept). Separate phone uploads can differ slightly run-to-run.
+    await shot(page, 'sheet-16b-note-practice-phone-rerun.png')
   })
 
   // Phone reject
