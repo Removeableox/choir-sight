@@ -354,6 +354,24 @@ export function musicXmlToSatb(xml: string): ScoreDocument | null {
   if (fit < 0.6) return null
 
   const measureCount = Math.max(...events.map((e) => e.measure), 1)
+
+  // Short pages must be tightly balanced. Angled photos of a clean 3-measure
+  // hymn often invent a 4th measure and drop a voice (e.g. 13/13/8/8) — reject
+  // those rather than practice the wrong count. Longer grand-staff pages keep
+  // the looser gates above; do not lower confidence just to accept a photo.
+  const shortPage = measureCount <= 6 || events.length <= 20
+  if (shortPage) {
+    if (minC > 0 && maxC / minC > 1.35) return null
+    const fullFour = events.filter(
+      (e) =>
+        e.parts.soprano != null &&
+        e.parts.alto != null &&
+        e.parts.tenor != null &&
+        e.parts.bass != null,
+    ).length
+    if (fullFour / events.length < 0.75) return null
+  }
+
   const sections = suggestSections(events.length, measureCount, events)
 
   return {

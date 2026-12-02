@@ -79,7 +79,7 @@ export function GameHUD({
         {showCards ? (
           <div className="round-progress" data-testid="round-progress">
             <span>
-              CARD {cardNum} / {run.cardCount}
+              {run.mode === 'sheet' ? 'NOTE' : 'CARD'} {cardNum} / {run.cardCount}
             </span>
             <div className="pip-row">
               {Array.from({ length: run.cardCount }, (_, i) => (

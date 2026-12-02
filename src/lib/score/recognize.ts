@@ -1,4 +1,4 @@
-import { extractPrintedTitle } from './extractTitle'
+import { extractPrintedTitle, normalizeScoreTitle } from './extractTitle'
 import { musicXmlToSatb } from './musicxmlParts'
 import { rejectCopy } from './rejectCopy'
 import type { ScoreReadResult } from './types'
@@ -143,6 +143,12 @@ export async function recognizeScoreImage(
     const printed = await extractPrintedTitle(image)
     if (printed) score.title = printed
     options.onProgress?.({ stage: 'title', done: 1, total: 1 })
+  }
+
+  // Always normalize — MusicXML / OMR logs can carry the same ©→O OCR glitch
+  // as top-band Tesseract, and those paths skip extractPrintedTitle.
+  if (score.title?.trim()) {
+    score.title = normalizeScoreTitle(score.title)
   }
 
   return { ok: true, score }

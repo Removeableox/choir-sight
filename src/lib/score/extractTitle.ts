@@ -6,13 +6,21 @@
 const JUNK =
   /\b(soprano|alto|tenor|bass|satb|choir|sight|practice|page|system|measure|clef|key|tempo)\b/i
 
-function cleanLine(line: string): string {
-  return line
+/**
+ * Normalize a work title from MusicXML, OMR logs, or top-band OCR.
+ * Serif capital O is often read as © on hymn titles ("© Come…").
+ */
+export function normalizeScoreTitle(raw: string): string {
+  return raw
     .replace(/[|{}[\]]/g, ' ')
-    // OCR often reads a serif capital O as © on hymn titles.
-    .replace(/^©\s*/, 'O ')
+    // Copyright sign or similar stand-ins for a leading O.
+    .replace(/^[©Ⓒⓒ]\s*/u, 'O ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+function cleanLine(line: string): string {
+  return normalizeScoreTitle(line)
 }
 
 function looksLikeTitle(line: string): boolean {

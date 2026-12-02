@@ -179,8 +179,12 @@ try {
       throw new Error('satb-clean was rejected — scanner too strict or models missing')
     }
     const readyTitle = ((await page.getByTestId('sheet-title').textContent()) || '').trim()
-    if (!/o come|faithful|adeste/i.test(readyTitle)) {
-      throw new Error(`ready title should be the work name, got "${readyTitle}"`)
+    console.log('straight-on ready title', readyTitle)
+    if (/^©/.test(readyTitle)) {
+      throw new Error(`straight-on title still has leading ©: "${readyTitle}"`)
+    }
+    if (!/^O Come/i.test(readyTitle) && !/faithful|adeste/i.test(readyTitle)) {
+      throw new Error(`ready title should be O Come…, got "${readyTitle}"`)
     }
     await shot(page, 'sheet-04-ready-parts-desktop.png')
 
@@ -193,6 +197,11 @@ try {
     await page.getByTestId('play-view').waitFor()
     await page.waitForTimeout(600)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
+    const hudProgress = ((await page.getByTestId('round-progress').textContent()) || '').trim()
+    console.log('note-practice HUD progress', hudProgress)
+    if (!/^NOTE\b/i.test(hudProgress) || /\bCARD\b/i.test(hudProgress)) {
+      throw new Error(`sheet HUD should say NOTE not CARD, got "${hudProgress}"`)
+    }
     await shot(page, 'sheet-07-note-practice-desktop.png')
 
     await page.evaluate(() => {
@@ -233,13 +242,25 @@ try {
     await shot(page, 'sheet-09-reject-desktop.png')
   })
 
-  // Angled photo (may accept or reject)
+  // Angled photo — prefer reject when counts are unconfident; if accepted, title must be O…
   await withViewport(browser, { width: 1280, height: 900 }, 'angled', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
     await uploadSample(page, 'satb-angled.png')
     await waitReadyOrReject(page)
     const ok = await noteOutcome(page, 'satb-angled.png')
+    if (ok) {
+      const angledTitle = ((await page.getByTestId('sheet-title').textContent()) || '').trim()
+      console.log('angled ready title', angledTitle)
+      if (/^©/.test(angledTitle)) {
+        throw new Error(`angled title still has leading ©: "${angledTitle}"`)
+      }
+      if (!/^O Come/i.test(angledTitle)) {
+        throw new Error(`angled ready title should be O Come…, got "${angledTitle}"`)
+      }
+      const summary = ((await page.locator('.sheet-ready-meta').textContent()) || '').trim()
+      console.log('angled ready summary', summary)
+    }
     await shot(page, ok ? 'sheet-10-angled-ready-desktop.png' : 'sheet-10-angled-reject-desktop.png')
   })
 

@@ -40,6 +40,20 @@ describe('musicXmlToSatb', () => {
     expect(musicXmlToSatb(tiny)).toBeNull()
   })
 
+  it('rejects an unbalanced angled short-page read instead of guessing counts', () => {
+    // Fixture captured from satb-angled.png: 4 measures / 14 beats / 8 bass
+    // vs the same piece straight-on at 3 / 12 / 12. Refuse to practice that.
+    expect(musicXmlToSatb(load('satb-angled.musicxml'))).toBeNull()
+  })
+
+  it('still accepts a longer grand-staff page with Opening / Closing sections', () => {
+    const score = musicXmlToSatb(load('grand-staff.musicxml'))
+    expect(score).not.toBeNull()
+    expect(score!.measureCount).toBeGreaterThan(6)
+    expect(score!.sections.some((s) => s.id === 'opening')).toBe(true)
+    expect(score!.sections.some((s) => s.id === 'closing')).toBe(true)
+  })
+
   it('slices notes for a section range', () => {
     const score = musicXmlToSatb(load('satb-clean.musicxml'))!
     const mid = Math.floor(score.events.length / 2)
