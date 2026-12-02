@@ -111,6 +111,8 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
             setProgressLabel('Tracing the notes…')
           } else if (stage === 'xml') {
             setProgressLabel('Sorting Soprano, Alto, Tenor, Bass…')
+          } else if (stage === 'title') {
+            setProgressLabel('Looking for a title on the page…')
           }
         },
       })

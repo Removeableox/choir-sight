@@ -178,6 +178,10 @@ try {
     if (!(await noteOutcome(page, 'satb-clean.png'))) {
       throw new Error('satb-clean was rejected — scanner too strict or models missing')
     }
+    const readyTitle = ((await page.getByTestId('sheet-title').textContent()) || '').trim()
+    if (!/o come|faithful|adeste/i.test(readyTitle)) {
+      throw new Error(`ready title should be the work name, got "${readyTitle}"`)
+    }
     await shot(page, 'sheet-04-ready-parts-desktop.png')
 
     await page.getByTestId('sheet-mode-melody').click()
@@ -239,7 +243,7 @@ try {
     await shot(page, ok ? 'sheet-10-angled-ready-desktop.png' : 'sheet-10-angled-reject-desktop.png')
   })
 
-  // Real published page (Adeste Fideles Wikimedia sample)
+  // Real published pages: Wikimedia Adeste (rasterized SVG) + homr golden grand staff
   await withViewport(browser, { width: 1280, height: 900 }, 'adeste', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
@@ -247,6 +251,18 @@ try {
     await waitReadyOrReject(page)
     const ok = await noteOutcome(page, 'adeste.png (Wikimedia Adeste Fideles)')
     await shot(page, ok ? 'sheet-10b-real-adeste-ready-desktop.png' : 'sheet-10b-real-adeste-reject-desktop.png')
+  })
+
+  await withViewport(browser, { width: 1280, height: 900 }, 'grand', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'grand-staff-real.png')
+    await waitReadyOrReject(page)
+    const ok = await noteOutcome(page, 'grand-staff-real.png (homr golden grand-staff-300dpi)')
+    await shot(
+      page,
+      ok ? 'sheet-10c-real-grandstaff-ready-desktop.png' : 'sheet-10c-real-grandstaff-reject-desktop.png',
+    )
   })
 
   // Melody mid-run + sheet results (desktop)
@@ -267,11 +283,8 @@ try {
     await shot(page, 'sheet-11-melody-motion-desktop.png')
 
     await page.evaluate(() => {
-      window.__choirSightGame?.simulateSheetResults?.({
-        cardCount: 12,
-        headline: 'O Come, All Ye Faithful',
-        subline: '12 notes · Bass · Melody',
-      })
+      // Headline comes from setRunMeta at start (piece title when OCR found one).
+      window.__choirSightGame?.simulateSheetResults?.({ cardCount: 12 })
     })
     await page.waitForTimeout(700)
     await page.getByTestId('results-view').waitFor({ timeout: 10_000 })
@@ -279,6 +292,9 @@ try {
     const resultsTitle = await page.getByTestId('results-title').textContent()
     console.log('results title', resultsTitle, 'pips', pipCount)
     if (pipCount !== 12) throw new Error(`expected 12 result pips, got ${pipCount}`)
+    if (!/o come|faithful|sing from a score|adeste/i.test(resultsTitle || '')) {
+      throw new Error(`unexpected results title "${resultsTitle}"`)
+    }
     if ((await page.getByTestId('results-level-map').count()) > 0) {
       throw new Error('Level Map must not appear on sheet results')
     }
@@ -311,6 +327,11 @@ try {
 
     await uploadSample(page, 'satb-clean.png')
     await waitReadyOrReject(page)
+    const phoneTitle = ((await page.getByTestId('sheet-title').textContent()) || '').trim()
+    console.log('phone ready title', phoneTitle)
+    if (!/o come|faithful|adeste/i.test(phoneTitle)) {
+      throw new Error(`phone ready title should be the work name, got "${phoneTitle}"`)
+    }
     await shot(page, 'sheet-15-ready-phone.png')
 
     await page.getByTestId('sheet-mode-note').click()
@@ -356,11 +377,7 @@ try {
     await shot(page, 'sheet-23-melody-motion-phone.png')
 
     await page.evaluate(() => {
-      window.__choirSightGame?.simulateSheetResults?.({
-        cardCount: 12,
-        headline: 'O Come, All Ye Faithful',
-        subline: '12 notes · Bass · Melody',
-      })
+      window.__choirSightGame?.simulateSheetResults?.({ cardCount: 12 })
     })
     await page.waitForTimeout(700)
     await page.getByTestId('results-view').waitFor({ timeout: 10_000 })
@@ -379,31 +396,51 @@ try {
     await shot(page, 'sheet-25-stats-sheet-category-phone.png')
   })
 
-  // Fresh guest locks
+  // Fresh guest — complete onboarding, then gallery home (not the welcome card)
+  async function finishOnboarding(page) {
+    await page.getByTestId('onboarding').waitFor({ timeout: 10_000 })
+    // Welcome
+    const getStarted = page.getByRole('button', { name: /get started/i })
+    if (await getStarted.count()) await getStarted.click()
+    // Part
+    await page.getByTestId('onboard-part').waitFor({ timeout: 8_000 })
+    await page.getByTestId('onboard-part-bass').click()
+    await page.getByTestId('onboard-part-next').click()
+    // Mic tip
+    await page.getByTestId('onboard-mic').waitFor({ timeout: 8_000 })
+    await page.getByTestId('onboard-mic-next').click()
+    // Range card — skip measuring
+    await page.getByTestId('onboard-card').waitFor({ timeout: 8_000 })
+    const skip = page.getByTestId('onboard-skip')
+    if (await skip.count()) await skip.click()
+    else await page.getByTestId('onboard-finish').click()
+    await page.getByTestId('home-view').waitFor({ timeout: 15_000 })
+    await page.getByTestId('home-gallery').waitFor({ timeout: 8_000 })
+  }
+
   await withViewport(browser, { width: 1280, height: 900 }, 'guest', async (page) => {
     await page.addInitScript(() => {
       localStorage.clear()
     })
     await page.goto(BASE + '/', { waitUntil: 'networkidle' })
-    const onboard = page.getByTestId('onboarding')
-    if (await onboard.count()) {
-      const skip = page.getByTestId('onboard-skip')
-      if (await skip.count()) {
-        await page.getByTestId('onboard-part-bass').click().catch(() => {})
-        await skip.click()
-      } else {
-        await page.getByTestId('onboard-part-bass').click().catch(() => {})
-        await page.getByTestId('onboard-part-next').click().catch(() => {})
-        await page.getByTestId('onboard-mic-next').click().catch(() => {})
-        await page.getByTestId('onboard-finish').click().catch(() => {})
-      }
-    }
-    await page.getByTestId('home-view').waitFor({ timeout: 15_000 }).catch(() => {})
+    await finishOnboarding(page)
+    await page.waitForTimeout(400)
+    const toast = await page.locator('.toast-stack .toast').count()
+    console.log('fresh guest toast count', toast)
     await shot(page, 'sheet-17-fresh-guest-home.png')
-    if (await page.getByTestId('sing-from-score').count()) {
-      await page.getByTestId('sing-from-score').click()
-      await shot(page, 'sheet-18-fresh-guest-upload.png')
-    }
+    await page.getByTestId('sing-from-score').click()
+    await page.getByTestId('sheet-upload').waitFor()
+    await shot(page, 'sheet-18-fresh-guest-upload.png')
+  })
+
+  await withViewport(browser, { width: 390, height: 844 }, 'guest-phone', async (page) => {
+    await page.addInitScript(() => {
+      localStorage.clear()
+    })
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+    await finishOnboarding(page)
+    await page.waitForTimeout(400)
+    await shot(page, 'sheet-17b-fresh-guest-home-phone.png')
   })
 
   // Toast-free seeded home

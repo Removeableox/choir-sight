@@ -1,3 +1,4 @@
+import { extractPrintedTitle } from './extractTitle'
 import { musicXmlToSatb } from './musicxmlParts'
 import { rejectCopy } from './rejectCopy'
 import type { ScoreReadResult } from './types'
@@ -133,6 +134,15 @@ export async function recognizeScoreImage(
     if (fromLog && fromLog.length >= 2 && fromLog.length < 80) {
       score.title = fromLog
     }
+  }
+
+  // Staff read stays ocr:false (more stable). Title is a separate top-band OCR
+  // so ready / results can show the printed work name when it is on the page.
+  if (!score.title?.trim()) {
+    options.onProgress?.({ stage: 'title', done: 0, total: 1 })
+    const printed = await extractPrintedTitle(image)
+    if (printed) score.title = printed
+    options.onProgress?.({ stage: 'title', done: 1, total: 1 })
   }
 
   return { ok: true, score }

@@ -1,5 +1,6 @@
 # Deploy Choir Sight dist/ to GitHub Pages.
-# Enable Pages → Source: GitHub Actions in the repo settings. Do not run deploy from agents.
+# Split build/deploy jobs so deploy-pages can see the uploaded artifact
+# (same-job upload → deploy races and reports "Found 0 artifact(s)").
 name: Deploy to GitHub Pages
 
 on:
@@ -17,10 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -37,7 +35,6 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Optional — set as GitHub Actions repository Variables (Settings → Secrets and variables → Actions → Variables)
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - name: Setup Pages
@@ -46,6 +43,14 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

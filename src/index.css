@@ -245,8 +245,9 @@ body {
 }
 
 @media (max-width: 720px) {
+  /* Phone / narrow: 2 columns so titles and blurbs stay readable. */
   .home-gallery {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.55rem;
   }
 
@@ -254,9 +255,13 @@ body {
     min-height: 7.25rem;
     padding: 0.7rem 0.65rem;
   }
-}
 
-/* Keep 3 columns on phone so nine cards stay a finished 3×3. */
+  .rank-bearing {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+}
 
 .gallery-card {
   text-align: left;
@@ -2947,14 +2952,18 @@ body {
   letter-spacing: 0.01em;
 }
 .sheet-preview-img {
+  display: block;
   width: min(100%, 420px);
   max-height: 220px;
   object-fit: contain;
+  object-position: center top;
   border-radius: 8px;
   background: #0e1118;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
-.sheet-preview-img--ready {
+.sheet-preview-img--ready,
+.sheet-reject .sheet-preview-img,
+.sheet-reading .sheet-preview-img {
   width: 100%;
   max-width: none;
   max-height: min(48vh, 360px);
