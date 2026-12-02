@@ -106,6 +106,10 @@ async function engineReject(
   if (/no noteheads|no staff/i.test(log)) {
     return { ok: false, reason: 'not_music', ...rejectCopy('not_music') }
   }
+  // Missing/corrupt model download — not a density problem.
+  if (/ModelError|holds \d+ bytes|manifest says/i.test(log)) {
+    return { ok: false, reason: 'engine', ...rejectCopy('engine') }
+  }
   // Engine saw lots of ink but still failed → crowded page, not a dim photo.
   const noteHits = (log.match(/note_\d+/g) || []).length
   if (noteHits > 40) {
@@ -160,11 +164,19 @@ async function recognizeOnce(
   }
 
   if (!result.ok) {
-    return { ok: false, result: await engineReject(result, image) }
+    const rejected = await engineReject(result, image)
+    publishScoreProbe({
+      reason: rejected.ok === false ? rejected.reason : 'engine',
+      log: result.log,
+      xml: result.musicXml,
+      xmlBytes: result.musicXml?.length ?? 0,
+    })
+    return { ok: false, result: rejected }
   }
 
   const xml = result.musicXml
   if (!xml || xml.length < 80) {
+    publishScoreProbe({ reason: 'too_sparse', log: result.log, xml, xmlBytes: xml?.length ?? 0 })
     return {
       ok: false,
       result: { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') },
@@ -173,6 +185,14 @@ async function recognizeOnce(
 
   const parsed = parseMusicXmlSatb(xml)
   if (!parsed.ok) {
+    publishScoreProbe({
+      reason: parsed.reason,
+      log: result.log,
+      xml,
+      xmlBytes: xml.length,
+      partNames: extractPartNames(xml),
+      staves: result.staves?.length ?? null,
+    })
     return {
       ok: false,
       result: { ok: false, reason: parsed.reason, ...rejectCopy(parsed.reason) },
@@ -202,7 +222,33 @@ async function recognizeOnce(
     }
   }
 
+  publishScoreProbe({
+    reason: null,
+    log: result.log,
+    xml,
+    xmlBytes: xml.length,
+    partNames: extractPartNames(xml),
+    staves: result.staves?.length ?? null,
+    score,
+  })
   return { ok: true, score, musicXml: xml }
+}
+
+function extractPartNames(xml: string): string[] {
+  try {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    return [...doc.querySelectorAll('score-part part-name')]
+      .map((n) => n.textContent?.trim() || '')
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/** Test/capture hook — never used for accept/reject decisions. */
+function publishScoreProbe(payload: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return
+  ;(window as unknown as { __choirSightScoreProbe?: unknown }).__choirSightScoreProbe = payload
 }
 
 async function attachTitle(

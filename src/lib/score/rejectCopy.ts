@@ -19,7 +19,12 @@ const COPY: Record<RejectReason, { message: string; tip: string; heading: string
   not_satb: {
     heading: 'Not a four-part choir page',
     message: 'We found music, but not a clear four-part choir layout.',
-    tip: 'Use a hymn or octavo with Soprano and Alto on the top staff and Tenor and Bass on the bottom — or four labeled choir parts.',
+    tip: 'Use a hymn or octavo with Soprano and Alto on the top staff and Tenor and Bass on the bottom — or four labeled choir parts. Pages with a big piano reduction under open SATB often need a simpler choir-only page.',
+  },
+  no_choir: {
+    heading: 'No choir notes on this page',
+    message: 'This looks like piano or organ only — we don’t have choir notes to practice here.',
+    tip: 'Add the page where your voice enters, or a page with labeled choir staves (S/A/T/B or Sopranos/Altos/Tenors/Basses).',
   },
   unstable: {
     heading: 'We couldn’t get a steady read',

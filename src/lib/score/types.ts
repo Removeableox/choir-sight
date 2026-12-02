@@ -47,6 +47,7 @@ export type RejectReason =
   | 'blurry'
   | 'too_dense'
   | 'not_satb'
+  | 'no_choir'
   | 'unstable'
   | 'too_sparse'
   | 'engine'

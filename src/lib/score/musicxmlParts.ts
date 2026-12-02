@@ -7,16 +7,26 @@ const PART_IDS: PartId[] = ['soprano', 'alto', 'tenor', 'bass']
 
 const NAME_TO_PART: Record<string, PartId> = {
   soprano: 'soprano',
+  sopranos: 'soprano',
   sop: 'soprano',
   s: 'soprano',
   alto: 'alto',
+  altos: 'alto',
   a: 'alto',
   tenor: 'tenor',
+  tenors: 'tenor',
   t: 'tenor',
   bass: 'bass',
+  basses: 'bass',
   baritone: 'bass',
+  baritones: 'bass',
   bari: 'bass',
   b: 'bass',
+}
+
+function isAccompanimentName(name: string | null | undefined): boolean {
+  if (!name) return false
+  return /piano|organ|keyboard|harmonium|accomp|reduction|continuo/i.test(name)
 }
 
 function stripNs(tag: string): string {
@@ -364,7 +374,7 @@ function midiSequencesAgree(a: number[], b: number[]): boolean {
   return bad / n <= 0.12
 }
 
-export type SatbParseFailure = 'not_satb' | 'unstable' | 'too_sparse'
+export type SatbParseFailure = 'not_satb' | 'no_choir' | 'unstable' | 'too_sparse'
 
 export type SatbParseResult =
   | { ok: true; score: ScoreDocument }
@@ -380,32 +390,38 @@ export function parseMusicXmlSatb(xml: string): SatbParseResult {
   let events: ScoreEvent[] | null = null
   let layout: ScoreDocument['layout'] | null = null
 
+  // Named SATB (incl. plurals) wins. Piano/organ part names are ignored here so
+  // accompaniment never becomes a sung line when real choir parts are labeled.
   const named = eventsFromNamedParts(notesByPartId, partNames)
   if (named && named.length >= 4) {
     events = named
     layout = 'named-parts'
   } else {
-    // Open score with several unnamed “Voice” parts is not safe to guess.
     const labeled = [...partNames.values()]
-    const choirish = labeled.filter((n) =>
-      /voice|soprano|alto|tenor|bass|choir|cantus|altus|tenor|bassus/i.test(n),
+    const nonAccomp = labeled.filter((n) => n.trim() && !isAccompanimentName(n))
+    const choirish = nonAccomp.filter((n) =>
+      /voice|soprano|alto|tenor|bass|choir|cantus|altus|bassus/i.test(n),
     )
-    const onlyReduction =
-      notesByPartId.size === 1 ||
-      (choirish.length === 0 &&
-        labeled.every((n) => /piano|organ|keyboard|harmonium/i.test(n) || !n.trim()))
 
-    if (choirish.length >= 2 && !onlyReduction) {
+    // Open score with several unlabeled “Voice” parts — refuse rather than invent SATB.
+    if (choirish.length >= 2) {
       return { ok: false, reason: 'not_satb' }
     }
 
-    // Single grand-staff reduction (typical hymn / SATB on two staves).
+    // Hymn-style closed score: densest part is often named Piano but carries SATB
+    // chords on two staves. Keep that path. True piano etudes still fail later gates.
     const primary =
       [...notesByPartId.entries()].sort((a, b) => b[1].length - a[1].length)[0]?.[1] ?? []
     const staffSet = new Set(primary.map((n) => n.staff))
     if ((stavesDeclared >= 2 || staffSet.size >= 2) && primary.length >= 8) {
       events = eventsFromGrandStaff(primary)
       layout = 'grand-staff-satb'
+    } else if (
+      labeled.length > 0 &&
+      labeled.every((n) => isAccompanimentName(n) || !n.trim())
+    ) {
+      // Only accompaniment parts, and not a usable two-staff hymn reduction.
+      return { ok: false, reason: 'no_choir' }
     }
   }
 
