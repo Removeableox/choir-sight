@@ -149,13 +149,27 @@ export function calculateStars(results: CardResult[]): 0 | 1 | 2 | 3 {
   return 1
 }
 
-export function summarizeRun(run: RunState, playerXpAfter: number): RunSummary {
+export function summarizeRun(
+  run: RunState,
+  playerXpAfter: number,
+  opts: { headline?: string | null; subline?: string | null } = {},
+): RunSummary {
   const timed = run.results.filter((r) => r.lockMs !== null)
   const avgLockSec =
     timed.length > 0
       ? timed.reduce((a, r) => a + (r.lockMs ?? 0), 0) / timed.length / 1000
       : null
   const rank = rankFromXp(playerXpAfter)
+  const noteCount = run.results.length
+  const sheetDefaults =
+    run.mode === 'sheet'
+      ? {
+          headline: opts.headline?.trim() || 'Sing from a score',
+          subline:
+            opts.subline?.trim() ||
+            `${noteCount} note${noteCount === 1 ? '' : 's'} · your part`,
+        }
+      : { headline: opts.headline ?? null, subline: opts.subline ?? null }
   return {
     mode: run.mode,
     levelId: run.levelId,
@@ -170,6 +184,8 @@ export function summarizeRun(run: RunState, playerXpAfter: number): RunSummary {
     rankTitle: rank.title,
     bearing: rank.bearing,
     completedAt: Date.now(),
+    headline: sheetDefaults.headline,
+    subline: sheetDefaults.subline,
   }
 }
 

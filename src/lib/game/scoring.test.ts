@@ -98,4 +98,19 @@ describe('stars', () => {
     expect(summary.xpEarned).toBe(run.xpEarned)
     expect(summary.rankTitle.length).toBeGreaterThan(0)
   })
+
+  it('uses piece title headline for sheet runs', () => {
+    let run = createRun({ mode: 'sheet', levelId: null, seed: 's', cardCount: 12 })
+    for (let i = 0; i < 12; i++) {
+      run = scoreCard(run, { lockMs: 1000, assisted: false, octaveSlip: false }).run
+    }
+    const summary = summarizeRun(run, 200, {
+      headline: 'O Come, All Ye Faithful',
+      subline: '12 notes · Bass · Note practice',
+    })
+    expect(summary.headline).toBe('O Come, All Ye Faithful')
+    expect(summary.subline).toContain('12 notes')
+    expect(summary.results).toHaveLength(12)
+    expect(summary.rankTitle.length).toBeGreaterThan(0)
+  })
 })

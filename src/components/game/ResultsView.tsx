@@ -1,4 +1,4 @@
-import { Copy, Map, Play, Share2, SkipForward, Star } from 'lucide-react'
+import { Copy, Home, Map, Play, Share2, SkipForward, Star } from 'lucide-react'
 import { useState } from 'react'
 import {
   emojiResultGrid,
@@ -28,6 +28,15 @@ export function ResultsView({
   const xpBefore = Math.max(0, playerXp - summary.xpEarned)
   const beforeBar = xpProgressInLevel(xpBefore)
   const [shareMsg, setShareMsg] = useState<string | null>(null)
+  const isSheet = summary.mode === 'sheet'
+  const isCampaign = summary.mode === 'campaign'
+  const title = isSheet
+    ? summary.headline?.trim() || 'Sing from a score'
+    : summary.rankTitle
+  const bearing = isSheet
+    ? summary.subline?.trim() ||
+      `${summary.results.length} note${summary.results.length === 1 ? '' : 's'} · your part`
+    : summary.bearing
 
   const dailyText = () => {
     const grid = emojiResultGrid(summary.results)
@@ -42,10 +51,14 @@ export function ResultsView({
 
   return (
     <div className="results-shell" data-testid="results-shell">
-      <div className="results-view panel-game" data-testid="results-view">
+      <div className="results-view panel-game" data-testid="results-view" data-mode={summary.mode}>
         <p className="eyebrow">Run Complete</p>
-        <h1 className="results-title">{summary.rankTitle}</h1>
-        <p className="results-bearing">{summary.bearing}</p>
+        <h1 className="results-title" data-testid="results-title">
+          {title}
+        </h1>
+        <p className="results-bearing" data-testid="results-bearing">
+          {bearing}
+        </p>
 
         <div className="star-display" data-testid="star-display">
           {[1, 2, 3].map((n) => (
@@ -98,13 +111,19 @@ export function ResultsView({
         </div>
 
         <div className="results-notes" data-testid="results-notes">
-          <p className="results-notes-label">Each note</p>
+          <p className="results-notes-label">
+            Each note
+            {isSheet ? ` · ${summary.results.length}` : ''}
+          </p>
           <div className="pip-row big" data-testid="results-pips">
             {summary.results.map((r, i) => (
               <span
                 key={i}
                 className={`pip ${pipClassForOutcome(r.outcome)}`}
-                title={RESULT_PIP_LEGEND.find((row) => row.outcomes.includes(r.outcome))?.label ?? r.outcome}
+                title={
+                  RESULT_PIP_LEGEND.find((row) => row.outcomes.includes(r.outcome))?.label ??
+                  r.outcome
+                }
               />
             ))}
           </div>
@@ -142,9 +161,15 @@ export function ResultsView({
           <button type="button" className="btn-game" onClick={onReplay} data-testid="replay-run">
             <Play size={18} /> Replay
           </button>
-          <button type="button" className="btn-game" onClick={onMap}>
-            <Map size={18} /> Level Map
-          </button>
+          {isCampaign ? (
+            <button type="button" className="btn-game" onClick={onMap} data-testid="results-level-map">
+              <Map size={18} /> Level Map
+            </button>
+          ) : (
+            <button type="button" className="btn-game" onClick={onMap} data-testid="results-home">
+              <Home size={18} /> Home
+            </button>
+          )}
           {summary.mode === 'daily' && (
             <>
               <button

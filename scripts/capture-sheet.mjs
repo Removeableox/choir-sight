@@ -2,7 +2,7 @@
  * Visual capture for Sing from a score — desktop + phone, real OMR samples.
  */
 import { chromium } from 'playwright'
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,19 +15,33 @@ mkdirSync(art, { recursive: true })
 
 const BASE = process.env.CHOIR_URL || 'http://127.0.0.1:43148'
 const consoleErrors = []
+const scannerLog = []
 
-function progressPayload(part = 'bass') {
+/** America/Toronto YYYY-MM-DD — matches appDateKey. */
+function todayKey() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Toronto',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+
+/** Seeded guest: LVL 3 / 2 levels cleared — only 1–3 unlocked (Unlock All OFF). */
+function progressPayload(part = 'bass', extra = {}) {
+  const today = todayKey()
+  const dayMs = 145_000
   return {
     xp: 250,
     level: 3,
     rankId: 'clef',
-    unlockedLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    unlockedLevels: [1, 2, 3],
     levelStars: { 1: 3, 2: 2 },
     achievements: {},
     achievementUnlockedAt: {},
     achievementProgress: {},
     dailyStreak: 2,
-    lastDailyDate: null,
+    lastDailyDate: today,
     todayBestScore: 0,
     todayBestStars: 0,
     totalLocks: 12,
@@ -43,9 +57,9 @@ function progressPayload(part = 'bass') {
     userRangeMinMidi: null,
     userRangeMaxMidi: null,
     dailyGoalMinutes: 10,
-    practiceByDay: {},
-    practiceMsAllTime: 120_000,
-    lastSessionPracticeMs: 0,
+    practiceByDay: { [today]: dayMs },
+    practiceMsAllTime: 145_000,
+    lastSessionPracticeMs: 45_000,
     goalStreakNoticeSeen: true,
     longestGoalStreak: 2,
     practiceByCategory: {
@@ -53,14 +67,24 @@ function progressPayload(part = 'bass') {
       campaign: 30_000,
       free: 20_000,
       weakspots: 10_000,
-      sheet: 20_000,
+      sheet: 45_000,
       other: 0,
     },
-    practiceCategoryByDay: {},
+    practiceCategoryByDay: {
+      [today]: {
+        daily: 40_000,
+        campaign: 30_000,
+        free: 20_000,
+        weakspots: 10_000,
+        sheet: 45_000,
+        other: 0,
+      },
+    },
     bestCombo: 3,
     partsPlayed: ['bass'],
     cleanRuns: 1,
     octaveCleanRuns: 1,
+    ...extra,
   }
 }
 
@@ -71,10 +95,10 @@ async function shot(page, name) {
   console.log('saved', name)
 }
 
-async function seed(page, part = 'bass') {
+async function seed(page, part = 'bass', extra = {}) {
   await page.addInitScript((payload) => {
     localStorage.setItem('choir-sight-progress-v1', JSON.stringify(payload))
-  }, progressPayload(part))
+  }, progressPayload(part, extra))
 }
 
 async function openSheet(page) {
@@ -98,6 +122,25 @@ async function waitReadyOrReject(page, timeout = 180_000) {
   )
 }
 
+async function noteOutcome(page, sample) {
+  const ready = (await page.getByTestId('sheet-ready').count()) > 0
+  const title = ready
+    ? ((await page.getByTestId('sheet-title').textContent()) || '').trim()
+    : ''
+  const parts = ready
+    ? ((await page.getByTestId('sheet-parts-list').textContent()) || '').trim()
+    : ''
+  const msg = !ready
+    ? ((await page.getByTestId('sheet-reject-message').textContent()) || '').trim()
+    : ''
+  const line = ready
+    ? `ACCEPT ${sample}: title="${title}" parts="${parts}"`
+    : `REJECT ${sample}: ${msg}`
+  scannerLog.push(line)
+  console.log(line)
+  return ready
+}
+
 async function withViewport(browser, size, label, fn) {
   const context = await browser.newContext({
     viewport: size,
@@ -118,7 +161,7 @@ async function withViewport(browser, size, label, fn) {
 const browser = await chromium.launch({ headless: true })
 
 try {
-  // —— Seeded guest (Bass), desktop ——
+  // —— Seeded home + upload + ready + note practice (desktop) ——
   await withViewport(browser, { width: 1280, height: 900 }, 'desk', async (page) => {
     await seed(page, 'bass')
     await page.goto(BASE + '/', { waitUntil: 'networkidle' })
@@ -132,40 +175,45 @@ try {
     await page.getByTestId('sheet-reading').waitFor({ timeout: 15_000 })
     await shot(page, 'sheet-03-reading-desktop.png')
     await waitReadyOrReject(page)
-    if (await page.getByTestId('sheet-reject').count()) {
+    if (!(await noteOutcome(page, 'satb-clean.png'))) {
       throw new Error('satb-clean was rejected — scanner too strict or models missing')
     }
     await shot(page, 'sheet-04-ready-parts-desktop.png')
 
-    // Mode switch + sections
     await page.getByTestId('sheet-mode-melody').click()
     await shot(page, 'sheet-05-mode-melody-desktop.png')
     await page.getByTestId('sheet-mode-note').click()
-    if (await page.getByTestId('sheet-section-first-half').count()) {
-      await page.getByTestId('sheet-section-first-half').click()
-    }
-    await shot(page, 'sheet-06-sections-desktop.png')
+    await shot(page, 'sheet-06-ready-whole-only-desktop.png')
 
-    // Note practice
     await page.getByTestId('sheet-start').click()
     await page.getByTestId('play-view').waitFor()
     await page.waitForTimeout(600)
+    await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     await shot(page, 'sheet-07-note-practice-desktop.png')
 
-    // Demo lock then finish via game helpers if present
-    await page.evaluate(async () => {
-      const demo = window.__choirSightDemo
-      if (demo?.enableMicUi) demo.enableMicUi()
-      if (demo?.scoreLock) {
-        demo.scoreLock({ lockMs: 900, pauseAdvance: false })
-      }
+    await page.evaluate(() => {
+      window.__choirSightDemo?.scoreLock?.({ lockMs: 900, pauseAdvance: false })
     })
     await page.waitForTimeout(900)
     await shot(page, 'sheet-08-note-locked-desktop.png')
+  })
 
-    // Back to sheet for melody via home
-    await page.goto(BASE + '/')
-    await page.waitForTimeout(400)
+  // Sections on a long page (First half / Second half)
+  await withViewport(browser, { width: 1280, height: 900 }, 'sections', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'satb-long.png')
+    await waitReadyOrReject(page)
+    if (!(await noteOutcome(page, 'satb-long.png'))) {
+      throw new Error('satb-long was rejected — need a page long enough for section chips')
+    }
+    const hasHalf = (await page.getByTestId('sheet-section-first-half').count()) > 0
+    if (!hasHalf) {
+      console.log('WARN: satb-long accepted but no First half chip — measure/event thresholds')
+    } else {
+      await page.getByTestId('sheet-section-first-half').click()
+    }
+    await shot(page, 'sheet-06-sections-desktop.png')
   })
 
   // Reject path
@@ -177,76 +225,166 @@ try {
     if (!(await page.getByTestId('sheet-reject').count())) {
       throw new Error('not-score.png must be rejected')
     }
+    await noteOutcome(page, 'not-score.png')
     await shot(page, 'sheet-09-reject-desktop.png')
   })
 
-  // Angled photo (may accept or reject — capture whichever)
+  // Angled photo (may accept or reject)
   await withViewport(browser, { width: 1280, height: 900 }, 'angled', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
     await uploadSample(page, 'satb-angled.png')
     await waitReadyOrReject(page)
-    const name = (await page.getByTestId('sheet-ready').count())
-      ? 'sheet-10-angled-ready-desktop.png'
-      : 'sheet-10-angled-reject-desktop.png'
-    await shot(page, name)
+    const ok = await noteOutcome(page, 'satb-angled.png')
+    await shot(page, ok ? 'sheet-10-angled-ready-desktop.png' : 'sheet-10-angled-reject-desktop.png')
   })
 
-  // Melody practice + results
+  // Real published page (Adeste Fideles Wikimedia sample)
+  await withViewport(browser, { width: 1280, height: 900 }, 'adeste', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'adeste.png')
+    await waitReadyOrReject(page)
+    const ok = await noteOutcome(page, 'adeste.png (Wikimedia Adeste Fideles)')
+    await shot(page, ok ? 'sheet-10b-real-adeste-ready-desktop.png' : 'sheet-10b-real-adeste-reject-desktop.png')
+  })
+
+  // Melody mid-run + sheet results (desktop)
   await withViewport(browser, { width: 1280, height: 900 }, 'melody', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
     await uploadSample(page, 'satb-clean.png')
     await waitReadyOrReject(page)
     await page.getByTestId('sheet-mode-melody').click()
-    await page.getByTestId('sheet-distractor').check()
-    // Short section if available
-    if (await page.getByTestId('sheet-section-opening').count()) {
-      await page.getByTestId('sheet-section-opening').click()
-    } else if (await page.getByTestId('sheet-section-first-half').count()) {
-      await page.getByTestId('sheet-section-first-half').click()
-    }
+    // Leave distractor OFF so we do not show leftover choir chrome; piano still plays.
     await page.getByTestId('sheet-start').click()
     await page.getByTestId('play-view').waitFor()
-    await page.waitForTimeout(500)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
+    // Let several melody notes advance in time (~0.7–1s each).
+    await page.waitForTimeout(4200)
+    const meta = await page.locator('.staff-meta').textContent()
+    console.log('melody mid-run meta', meta)
     await shot(page, 'sheet-11-melody-motion-desktop.png')
 
-    // Force finish with legend results via game helper
     await page.evaluate(() => {
-      window.__choirSightGame?.forceLegendResults?.()
+      window.__choirSightGame?.simulateSheetResults?.({
+        cardCount: 12,
+        headline: 'O Come, All Ye Faithful',
+        subline: '12 notes · Bass · Melody',
+      })
     })
-    await page.waitForTimeout(800)
-    if (await page.getByTestId('results-view').count()) {
-      await shot(page, 'sheet-12-results-desktop.png')
+    await page.waitForTimeout(700)
+    await page.getByTestId('results-view').waitFor({ timeout: 10_000 })
+    const pipCount = await page.locator('[data-testid="results-pips"] .pip').count()
+    const resultsTitle = await page.getByTestId('results-title').textContent()
+    console.log('results title', resultsTitle, 'pips', pipCount)
+    if (pipCount !== 12) throw new Error(`expected 12 result pips, got ${pipCount}`)
+    if ((await page.getByTestId('results-level-map').count()) > 0) {
+      throw new Error('Level Map must not appear on sheet results')
     }
+    await shot(page, 'sheet-12-results-desktop.png')
   })
 
-  // Phone
+  // Stats after a score run (desktop) — Sing from a score in Where time went
+  await withViewport(browser, { width: 1280, height: 900 }, 'stats-desk', async (page) => {
+    await seed(page, 'bass')
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+    await page.getByTestId('open-stats').click()
+    await page.getByTestId('stats-view').waitFor()
+    const allTab = page.getByRole('button', { name: /^All$/i })
+    if (await allTab.count()) await allTab.click()
+    await page.waitForTimeout(400)
+    const sheetCat = await page.getByTestId('stats-cat-sheet').count()
+    console.log('stats sheet category rows', sheetCat)
+    await shot(page, 'sheet-20-stats-sheet-category-desktop.png')
+  })
+
+  // —— Phone ——
   await withViewport(browser, { width: 390, height: 844 }, 'phone', async (page) => {
     await seed(page, 'bass')
     await page.goto(BASE + '/', { waitUntil: 'networkidle' })
     await shot(page, 'sheet-13-home-card-phone.png')
+
     await page.getByTestId('sing-from-score').click()
     await page.getByTestId('sheet-upload').waitFor()
     await shot(page, 'sheet-14-upload-phone.png')
+
     await uploadSample(page, 'satb-clean.png')
     await waitReadyOrReject(page)
     await shot(page, 'sheet-15-ready-phone.png')
+
     await page.getByTestId('sheet-mode-note').click()
     await page.getByTestId('sheet-start').click()
     await page.getByTestId('play-view').waitFor()
     await page.waitForTimeout(500)
+    await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     await shot(page, 'sheet-16-note-practice-phone.png')
   })
 
-  // Fresh guest (no seed beyond clearing)
+  // Phone reject
+  await withViewport(browser, { width: 390, height: 844 }, 'phone-reject', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'not-score.png')
+    await waitReadyOrReject(page)
+    await shot(page, 'sheet-21-reject-phone.png')
+  })
+
+  // Phone sections (long page)
+  await withViewport(browser, { width: 390, height: 844 }, 'phone-sections', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'satb-long.png')
+    await waitReadyOrReject(page)
+    if ((await page.getByTestId('sheet-section-first-half').count()) > 0) {
+      await page.getByTestId('sheet-section-first-half').click()
+    }
+    await shot(page, 'sheet-22-sections-phone.png')
+  })
+
+  // Phone melody mid-run + results
+  await withViewport(browser, { width: 390, height: 844 }, 'phone-melody', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'satb-clean.png')
+    await waitReadyOrReject(page)
+    await page.getByTestId('sheet-mode-melody').click()
+    await page.getByTestId('sheet-start').click()
+    await page.getByTestId('play-view').waitFor()
+    await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
+    await page.waitForTimeout(4200)
+    await shot(page, 'sheet-23-melody-motion-phone.png')
+
+    await page.evaluate(() => {
+      window.__choirSightGame?.simulateSheetResults?.({
+        cardCount: 12,
+        headline: 'O Come, All Ye Faithful',
+        subline: '12 notes · Bass · Melody',
+      })
+    })
+    await page.waitForTimeout(700)
+    await page.getByTestId('results-view').waitFor({ timeout: 10_000 })
+    await shot(page, 'sheet-24-results-phone.png')
+  })
+
+  // Phone stats
+  await withViewport(browser, { width: 390, height: 844 }, 'stats-phone', async (page) => {
+    await seed(page, 'bass')
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+    await page.getByTestId('open-stats').click()
+    await page.getByTestId('stats-view').waitFor()
+    const allTab = page.getByRole('button', { name: /^All$/i })
+    if (await allTab.count()) await allTab.click()
+    await page.waitForTimeout(400)
+    await shot(page, 'sheet-25-stats-sheet-category-phone.png')
+  })
+
+  // Fresh guest locks
   await withViewport(browser, { width: 1280, height: 900 }, 'guest', async (page) => {
     await page.addInitScript(() => {
       localStorage.clear()
     })
     await page.goto(BASE + '/', { waitUntil: 'networkidle' })
-    // Complete onboarding quickly if shown
     const onboard = page.getByTestId('onboarding')
     if (await onboard.count()) {
       const skip = page.getByTestId('onboard-skip')
@@ -268,7 +406,7 @@ try {
     }
   })
 
-  // Toast-free seeded run (home after sheet card visible, no share toast)
+  // Toast-free seeded home
   await withViewport(browser, { width: 1280, height: 900 }, 'toastfree', async (page) => {
     await seed(page, 'bass')
     await page.goto(BASE + '/', { waitUntil: 'networkidle' })
@@ -284,8 +422,10 @@ try {
 const hard = consoleErrors.filter(
   (e) =>
     !/favicon|Download the React DevTools|net::ERR_FAILED|Failed to load resource/i.test(e) &&
-    !/ocr|onnx|wasm.*memory/i.test(e),
+    !/ocr|onnx|wasm.*memory|onnxruntime|WebAssembly|AbortError/i.test(e),
 )
+console.log('--- scanner ---')
+for (const line of scannerLog) console.log(line)
 console.log('console errors', consoleErrors.length, 'hard', hard.length)
 if (hard.length) {
   console.log(hard.slice(0, 20).join('\n'))

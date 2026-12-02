@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CAMPAIGN_LEVELS,
   applyXp,
@@ -40,9 +40,16 @@ declare global {
       forceLegendResults: () => void
       simulateCampaignRun: (levelId?: number) => void
       simulateDailyRun: () => void
+      /** Finish the current sheet run with mixed pip outcomes (capture helper). */
+      simulateSheetResults: (opts?: {
+        cardCount?: number
+        headline?: string | null
+        subline?: string | null
+      }) => void
       completeOnboarding: (part?: PartId) => void
       getView: () => AppView
       getProgress: () => PlayerProgress
+      setRunMeta: (meta: { headline?: string | null; subline?: string | null } | null) => void
     }
   }
 }
@@ -60,6 +67,14 @@ export function useGameController() {
   const [xpPop, setXpPop] = useState<{ xp: number; tier: string; mult: number } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [lastUnlockedAchievements, setLastUnlockedAchievements] = useState<string[]>([])
+  const runMetaRef = useRef<{ headline?: string | null; subline?: string | null } | null>(null)
+
+  const setRunMeta = useCallback(
+    (meta: { headline?: string | null; subline?: string | null } | null) => {
+      runMetaRef.current = meta
+    },
+    [],
+  )
 
   useEffect(() => {
     saveProgress(progress)
@@ -232,7 +247,11 @@ export function useGameController() {
     (
       finished: RunState,
       level: LevelConfig | null,
-      opts: { ingestLocks?: boolean } = {},
+      opts: {
+        ingestLocks?: boolean
+        headline?: string | null
+        subline?: string | null
+      } = {},
     ) => {
       setProgress((current) => {
         let next = { ...current }
@@ -260,7 +279,11 @@ export function useGameController() {
           }
         }
 
-        const summaryOut = summarizeRun(finished, next.xp)
+        const meta = {
+          headline: opts.headline ?? runMetaRef.current?.headline,
+          subline: opts.subline ?? runMetaRef.current?.subline,
+        }
+        const summaryOut = summarizeRun(finished, next.xp, meta)
         const lockedCards = finished.results.filter((r) => r.outcome !== 'skipped')
         const hadSkip = finished.results.some((r) => r.outcome === 'skipped')
         const hadOctave = finished.results.some((r) => r.octaveSlip)
@@ -294,6 +317,61 @@ export function useGameController() {
       })
     },
     [],
+  )
+
+  /** Capture helper: finish a sheet run with every pip type represented. */
+  const simulateSheetResults = useCallback(
+    (
+      opts: {
+        cardCount?: number
+        headline?: string | null
+        subline?: string | null
+      } = {},
+    ) => {
+      const cardCount = Math.max(1, opts.cardCount ?? run?.cardCount ?? 12)
+      let demoRun = createRun({
+        mode: 'sheet',
+        levelId: null,
+        seed: run?.seed ?? `sheet-sim-${Date.now()}`,
+        cardCount,
+      })
+      const pattern: Array<{
+        lockMs: number | null
+        assisted: boolean
+        octaveSlip: boolean
+        skipped?: boolean
+      }> = [
+        { lockMs: 800, assisted: false, octaveSlip: false },
+        { lockMs: 1100, assisted: false, octaveSlip: false },
+        { lockMs: 900, assisted: false, octaveSlip: false },
+        { lockMs: 2400, assisted: false, octaveSlip: false },
+        { lockMs: 1300, assisted: true, octaveSlip: false },
+        { lockMs: 1500, assisted: false, octaveSlip: true },
+        { lockMs: null, assisted: false, octaveSlip: false, skipped: true },
+        { lockMs: 2100, assisted: false, octaveSlip: false },
+        { lockMs: 1000, assisted: false, octaveSlip: false },
+        { lockMs: 3200, assisted: false, octaveSlip: false },
+        { lockMs: 1400, assisted: true, octaveSlip: false },
+        { lockMs: 950, assisted: false, octaveSlip: false },
+      ]
+      for (let i = 0; i < cardCount; i++) {
+        demoRun = scoreCard(demoRun, pattern[i % pattern.length]!).run
+      }
+      if (opts.headline !== undefined || opts.subline !== undefined) {
+        runMetaRef.current = {
+          headline: opts.headline ?? runMetaRef.current?.headline,
+          subline: opts.subline ?? runMetaRef.current?.subline,
+        }
+      }
+      setActiveLevel(null)
+      setRun(demoRun)
+      finishRun(demoRun, null, {
+        ingestLocks: true,
+        headline: opts.headline ?? runMetaRef.current?.headline,
+        subline: opts.subline ?? runMetaRef.current?.subline,
+      })
+    },
+    [finishRun, run?.cardCount, run?.seed],
   )
 
   const handleCardComplete = useCallback(
@@ -411,6 +489,7 @@ export function useGameController() {
   }, [progress.preferredPart])
 
   const goHome = useCallback(() => {
+    runMetaRef.current = null
     setView('home')
     setRun(null)
     setSummary(null)
@@ -522,6 +601,8 @@ export function useGameController() {
       forceLegendResults,
       simulateCampaignRun,
       simulateDailyRun,
+      simulateSheetResults,
+      setRunMeta,
       completeOnboarding: (part: PartId = 'soprano') => {
         completeOnboarding({
           partId: part,
@@ -542,6 +623,8 @@ export function useGameController() {
     forceLegendResults,
     simulateCampaignRun,
     simulateDailyRun,
+    simulateSheetResults,
+    setRunMeta,
     completeOnboarding,
     view,
     progress,
@@ -604,6 +687,7 @@ export function useGameController() {
     startWeakSpots,
     goSheet,
     startSheet,
+    setRunMeta,
     goStats,
     replaceProgress,
     handleCardComplete,

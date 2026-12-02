@@ -329,6 +329,13 @@ export default function App() {
       if (!notes.length) return
       sheetPlanRef.current = plan
       sheetNotesRef.current = notes
+      const title = plan.score.title?.trim() || 'Sing from a score'
+      const partLabel = VOICE_PARTS[plan.partId].label
+      const modeLabel = plan.mode === 'melody' ? 'Melody' : 'Note practice'
+      game.setRunMeta({
+        headline: title,
+        subline: `${notes.length} note${notes.length === 1 ? '' : 's'} · ${partLabel} · ${modeLabel}`,
+      })
       game.setPreferredPart(plan.partId)
       game.startSheet(notes.length)
       practice.applyConfig({
@@ -375,13 +382,39 @@ export default function App() {
   }, [modalBlockingToasts, pumpTrophyQueue])
 
   const part = VOICE_PARTS[practice.partId]
-  const staffPitches =
-    practice.mode === 'phrase' && practice.phrase.length > 0
-      ? practice.phrase.map((n) => n.pitch)
-      : [practice.currentPitch]
+  const sheetMelodyFollow =
+    game.run?.mode === 'sheet' && sheetPlanRef.current?.mode === 'melody'
+  const sheetPhraseWindow = (() => {
+    if (!sheetMelodyFollow || !game.run) return null
+    const notes = sheetNotesRef.current
+    if (!notes.length) return null
+    const idx = Math.min(game.run.cardIndex, notes.length - 1)
+    const windowSize = Math.min(8, notes.length)
+    let start = Math.max(0, idx - 2)
+    if (start + windowSize > notes.length) start = Math.max(0, notes.length - windowSize)
+    const slice = notes.slice(start, start + windowSize)
+    return {
+      pitches: slice.map((n) => pitchFromMidi(n.midi)),
+      activeLocal: idx - start,
+      start,
+    }
+  })()
 
-  const highlights =
-    practice.mode === 'phrase'
+  const staffPitches =
+    sheetPhraseWindow
+      ? sheetPhraseWindow.pitches
+      : practice.mode === 'phrase' && practice.phrase.length > 0
+        ? practice.phrase.map((n) => n.pitch)
+        : [practice.currentPitch]
+
+  const highlights = sheetPhraseWindow
+    ? staffPitches.map((_, i) => {
+        if (i < sheetPhraseWindow.activeLocal) return 'locked' as const
+        if (i === sheetPhraseWindow.activeLocal)
+          return practice.locked ? ('locked' as const) : ('active' as const)
+        return 'none' as const
+      })
+    : practice.mode === 'phrase'
       ? staffPitches.map((_, i) => {
           if (i < practice.phraseIndex) return 'locked' as const
           if (i === practice.phraseIndex)
@@ -389,6 +422,19 @@ export default function App() {
           return 'none' as const
         })
       : [practice.locked ? ('locked' as const) : ('active' as const)]
+
+  const staffLayout =
+    sheetPhraseWindow || practice.mode === 'phrase' ? 'phrase' : 'single'
+  const staffActiveIndex = sheetPhraseWindow
+    ? sheetPhraseWindow.activeLocal
+    : practice.mode === 'phrase'
+      ? practice.phraseIndex
+      : 0
+  const showChordChip =
+    practice.distractor &&
+    practice.showChordLabel &&
+    practice.currentChord &&
+    game.run?.mode !== 'sheet'
 
   const micListening =
     practice.micPermission === 'granted' ||
@@ -537,15 +583,17 @@ export default function App() {
                       : 'Score · '
                     : ''}
                 {game.run.mode === 'sheet'
-                  ? `note ${game.run.cardIndex + 1}/${game.run.cardCount}`
+                  ? `note ${Math.min(game.run.cardIndex + 1, game.run.cardCount)}/${game.run.cardCount}`
                   : practice.resolvedKey.label}
                 {practice.mode === 'phrase' &&
+                  game.run.mode !== 'sheet' &&
                   ` · note ${Math.min(practice.phraseIndex + 1, staffPitches.length)}/${staffPitches.length}`}
+                {sheetMelodyFollow ? ' · follow along' : ''}
                 {practice.adaptive && game.run.mode !== 'sheet' ? ' · Adaptive' : ''}
               </span>
-              {practice.distractor && practice.showChordLabel && practice.currentChord && (
+              {showChordChip && (
                 <span className="chord-chip" data-testid="chord-label">
-                  {practice.currentChord.label}
+                  {practice.currentChord!.label}
                 </span>
               )}
             </div>
@@ -553,9 +601,9 @@ export default function App() {
               pitches={staffPitches}
               clef={part.clef}
               keyDef={practice.resolvedKey}
-              activeIndex={practice.mode === 'phrase' ? practice.phraseIndex : 0}
+              activeIndex={staffActiveIndex}
               highlights={highlights}
-              layout={practice.mode === 'phrase' ? 'phrase' : 'single'}
+              layout={staffLayout}
             />
           </section>
 
@@ -680,6 +728,8 @@ export default function App() {
                 startDaily()
               } else if (game.summary?.mode === 'weakspots') {
                 startWeakSpots()
+              } else if (game.summary?.mode === 'sheet' && sheetPlanRef.current) {
+                startSheetPractice(sheetPlanRef.current)
               } else if (game.summary?.mode === 'sheet') {
                 game.goSheet()
               } else {

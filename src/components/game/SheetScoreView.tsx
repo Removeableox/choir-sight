@@ -186,28 +186,37 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
 
       {phase === 'pick' && (
         <section className="panel-game sheet-upload-panel" data-testid="sheet-upload">
-          <div className="sheet-upload-actions">
-            <button
-              type="button"
-              className="btn-game primary"
-              data-testid="sheet-pick-file"
-              onClick={() => fileRef.current?.click()}
-            >
-              <FileUp size={18} /> Upload photo or PDF
-            </button>
-            <button
-              type="button"
-              className="btn-game"
-              data-testid="sheet-pick-camera"
-              onClick={() => cameraRef.current?.click()}
-            >
-              <Camera size={18} /> Take a photo
-            </button>
+          <div className="sheet-upload-hero">
+            <div className="sheet-upload-copy">
+              <h2 className="sheet-upload-title">Bring a choir page</h2>
+              <p className="sheet-upload-hint">
+                Photo or PDF of a printed SATB system. Best results: straight-on, bright light, full
+                system in frame. The reader stays on your device.
+              </p>
+              <p className="sheet-upload-hint sheet-upload-setup">
+                First setup can take about a minute (sizable download) — fine on Wi‑Fi, slower on
+                cellular.
+              </p>
+            </div>
+            <div className="sheet-upload-actions">
+              <button
+                type="button"
+                className="btn-game primary"
+                data-testid="sheet-pick-file"
+                onClick={() => fileRef.current?.click()}
+              >
+                <FileUp size={18} /> Upload photo or PDF
+              </button>
+              <button
+                type="button"
+                className="btn-game"
+                data-testid="sheet-pick-camera"
+                onClick={() => cameraRef.current?.click()}
+              >
+                <Camera size={18} /> Take a photo
+              </button>
+            </div>
           </div>
-          <p className="sheet-upload-hint">
-            Best results: straight-on photo of a printed SATB page, bright light, full system in
-            frame.
-          </p>
           <input
             ref={fileRef}
             type="file"
@@ -235,6 +244,9 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
           )}
           <p className="sheet-reading-label">{progressLabel}</p>
           <p className="sheet-reading-sub">This stays on your device — nothing is uploaded.</p>
+          <p className="sheet-reading-sub" data-testid="sheet-first-setup-note">
+            First setup can take about a minute — it is a sizable download, especially on cellular.
+          </p>
         </section>
       )}
 
@@ -266,11 +278,24 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
         <section className="panel-game sheet-ready" data-testid="sheet-ready">
           <div className="sheet-ready-top">
             {previewUrl && (
-              <img src={previewUrl} alt="Accepted score" className="sheet-preview-img" />
+              <img
+                src={previewUrl}
+                alt="Accepted score"
+                className="sheet-preview-img sheet-preview-img--ready"
+              />
             )}
-            <div>
+            <div className="sheet-ready-copy">
               <p className="eyebrow">Parts found</p>
-              <h2 data-testid="sheet-title">{score.title?.trim() || 'Choir score'}</h2>
+              {score.title?.trim() ? (
+                <h2 data-testid="sheet-title">{score.title.trim()}</h2>
+              ) : (
+                <h2 data-testid="sheet-title" className="sheet-title-fallback">
+                  Sing from a score
+                </h2>
+              )}
+              <p className="sheet-parts-list" data-testid="sheet-parts-list">
+                {PART_ORDER.map((id) => VOICE_PARTS[id].label).join(' · ')}
+              </p>
               <p className="sheet-ready-meta">
                 {score.measureCount} measures · {score.events.length} beats · singing as{' '}
                 <strong>{VOICE_PARTS[partId].label}</strong>

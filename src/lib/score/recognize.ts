@@ -82,6 +82,7 @@ export async function recognizeScoreImage(
       return { ok: false, reason: 'blurry', ...rejectCopy('blurry') }
     }
     result = await recognizer.recognizePage(image, {
+      // ocr:true can destabilize staff reads on clean pages; titles stay optional.
       ocr: false,
       signal: options.signal,
       onProgress: options.onProgress
@@ -123,6 +124,15 @@ export async function recognizeScoreImage(
   }
   if (score.events.length < 4) {
     return { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') }
+  }
+
+  // MusicXML work-title is often empty with ocr:false; the engine may still
+  // print a found title in its log — prefer that over a blank heading.
+  if (!score.title?.trim()) {
+    const fromLog = /Found title:\s*(.+)/i.exec(String(result.log ?? ''))?.[1]?.trim()
+    if (fromLog && fromLog.length >= 2 && fromLog.length < 80) {
+      score.title = fromLog
+    }
   }
 
   return { ok: true, score }

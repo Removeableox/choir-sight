@@ -193,7 +193,8 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
           <Sparkles size={28} aria-hidden />
           <h2>No practice time yet</h2>
           <p>
-            Start a Daily Run, campaign level, Free Practice, or Weak Spots drill. Active singing
+            Start a Daily Run, campaign level, Free Practice, Weak Spots, or Sing from a
+            score. Active singing
             time lights up this page — totals, calendars, and how you spend each minute.
           </p>
           <button type="button" className="btn-game primary" onClick={onBack}>
@@ -373,7 +374,8 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
             <div className="stats-section-head">
               <h2>Where time went</h2>
               <p className="settings-hint">
-                Split by Daily Run, Campaign, Free Practice, and Weak Spots.
+                Split by Daily Run, Campaign, Free Practice, Weak Spots, and Sing from a
+                score.
                 {stats.categories.some((c) => c.id === 'other' && c.ms > 0)
                   ? ' Earlier practice is time from before mode tracking.'
                   : ''}

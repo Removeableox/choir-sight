@@ -62,6 +62,13 @@ export interface RunSummary {
   rankTitle: string
   bearing: string
   completedAt: number
+  /**
+   * Results heading for non-campaign modes (e.g. piece title).
+   * When set, the results screen prefers this over the XP rank title.
+   */
+  headline?: string | null
+  /** Supporting line under the results headline. */
+  subline?: string | null
 }
 
 export interface PlayerProgress {
