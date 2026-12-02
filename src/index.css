@@ -1346,6 +1346,24 @@ body {
   .play-frame:has([data-testid='mic-error']) .action-pad {
     display: none;
   }
+
+  .play-frame:has([data-testid='mic-denied']) .staff-stage,
+  .play-frame:has([data-testid='mic-error']) .staff-stage {
+    min-height: 9.5rem;
+    padding: 0.35rem 0.45rem 0.4rem;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .mic-help,
+  .play-frame:has([data-testid='mic-error']) .mic-help {
+    gap: 0.35rem;
+    padding: 0.35rem 0.5rem 0.45rem;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .mic-help .btn-game,
+  .play-frame:has([data-testid='mic-error']) .mic-help .btn-game {
+    min-height: 2.85rem;
+    max-width: 16rem;
+  }
 }
 
 .action-pad {

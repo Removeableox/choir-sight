@@ -346,7 +346,7 @@ async function runPhone(browser, name, progress) {
 }
 
 async function runDesktop(browser, name, progress) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const page = await context.newPage()
   await page.addInitScript((payload) => {
     localStorage.clear()
