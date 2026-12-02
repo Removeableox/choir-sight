@@ -93,7 +93,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* Top-align so a missing staff cannot vertically center the meta label. */
+  justify-content: flex-start;
   /* Keep the sheet card from collapsing/growing when the mic panel swaps. */
   min-height: 13.5rem;
   padding: 0.55rem 0.45rem 0.75rem;
@@ -747,9 +748,33 @@ body {
 
 .hud-icons {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
   align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 430px) {
+  .hud-icons {
+    gap: 0.28rem;
+  }
+
+  .hud-icons .icon-btn {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+  }
+
+  /* Keep Settings on the same row as Home/Map/Trophy/Mute/Bass on phone. */
+  .hud-icons .part-name {
+    display: none;
+  }
+
+  .hud-icons .part-pill {
+    padding: 0.2rem;
+    gap: 0;
+  }
 }
 
 .icon-btn {

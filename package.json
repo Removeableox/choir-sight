@@ -17,6 +17,8 @@
     "capture:r11": "node scripts/capture-r11.mjs",
     "capture:sheet": "node scripts/capture-sheet.mjs",
     "capture:lines": "node scripts/capture-lines.mjs",
+    "capture:webkit": "node scripts/capture-webkit.mjs",
+    "test:webkit": "node scripts/capture-webkit.mjs",
     "test:e2e": "node scripts/capture-r11.mjs"
   },
   "dependencies": {

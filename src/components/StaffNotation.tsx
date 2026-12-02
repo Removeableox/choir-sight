@@ -116,16 +116,22 @@ export function StaffNotation({
     let fontRetryUsed = false
 
     const paint = async () => {
-      // Bravura must be ready before measureText — otherwise notehead advance is
-      // ~31px, stem-up attaches at the far right, and stems look like detached
-      // ticks / mid-phrase barlines (Mixed first paint). Steps looked fine only
-      // because a later lean re-render happened after fonts loaded.
-      await ensureMusicFonts()
+      // Import first so VexFlow registers Bravura/Academico faces, then wait briefly.
+      // Never block forever: iOS Safari / in-app WKWebView can leave fonts.load pending
+      // indefinitely → blank staff card with only centered "C MAJOR · ADAPTIVE".
+      let vf: typeof import('vexflow')
+      try {
+        vf = await import('vexflow')
+      } catch (err) {
+        console.error('StaffNotation: vexflow import failed', err)
+        return
+      }
       if (cancelled || !hostRef.current) return
 
-      const { Accidental, BarlineType, Formatter, Renderer, Stave, StaveNote } =
-        await import('vexflow')
+      await ensureMusicFonts(900)
       if (cancelled || !hostRef.current) return
+
+      const { Accidental, BarlineType, Formatter, Renderer, Stave, StaveNote } = vf
 
       const cssW = staffCssWidth(availWidth, layout)
       const spacingPx = targetLineSpacing(availWidth)
@@ -136,78 +142,85 @@ export function StaffNotation({
       const staveY = Math.ceil(VF_LEDGER_ROOM + VF_LINE_SPACING * 4) // ~65
       const canvasH = staveY + VF_STAFF_SPAN + Math.ceil(VF_LINE_SPACING * 14)
 
-      host.innerHTML = ''
       host.style.maxWidth = '100%'
       host.style.marginLeft = 'auto'
       host.style.marginRight = 'auto'
       host.style.display = 'block'
       host.style.overflow = 'visible'
 
-      const renderer = new Renderer(host, Renderer.Backends.SVG)
-      renderer.resize(logicalW, canvasH)
-      const context = renderer.getContext()
-      context.setFont('Source Sans 3', 10)
+      try {
+        // Clear only inside try, after fonts wait, so a hang/failure cannot wipe a prior draw.
+        host.innerHTML = ''
 
-      const clefInfo = vexClef(clef)
-      const staveW = logicalW - 12
-      const stave = new Stave(6, staveY, staveW)
-      if (clefInfo.annotation) {
-        stave.addClef(clefInfo.clef, 'default', clefInfo.annotation)
-      } else {
-        stave.addClef(clefInfo.clef)
-      }
-      stave.addKeySignature(vexKeySignature(keyDef))
-      // Flash-card lines are not measures — suppress begin/end barlines.
-      stave.setBegBarType(BarlineType.NONE)
-      stave.setEndBarType(BarlineType.NONE)
-      stave.setStyle({ strokeStyle: '#2a2a28', fillStyle: '#2a2a28' })
-      stave.setContext(context).draw()
+        const renderer = new Renderer(host, Renderer.Backends.SVG)
+        renderer.resize(logicalW, canvasH)
+        const context = renderer.getContext()
+        context.setFont('Source Sans 3', 10)
 
-      if (pitches.length > 0) {
-        const notes = pitches.map((p, i) => {
-          const key = pitchToVexKey(p, clef, keyDef)
-          const stemDirection = stemDirectionForMidi(p.midi, clef)
-          const note = new StaveNote({
-            keys: [key],
-            duration: 'q',
-            clef: clefInfo.clef,
-            autoStem: false,
-            stemDirection,
+        const clefInfo = vexClef(clef)
+        const staveW = logicalW - 12
+        const stave = new Stave(6, staveY, staveW)
+        if (clefInfo.annotation) {
+          stave.addClef(clefInfo.clef, 'default', clefInfo.annotation)
+        } else {
+          stave.addClef(clefInfo.clef)
+        }
+        stave.addKeySignature(vexKeySignature(keyDef))
+        // Flash-card lines are not measures — suppress begin/end barlines.
+        stave.setBegBarType(BarlineType.NONE)
+        stave.setEndBarType(BarlineType.NONE)
+        stave.setStyle({ strokeStyle: '#2a2a28', fillStyle: '#2a2a28' })
+        stave.setContext(context).draw()
+
+        if (pitches.length > 0) {
+          const notes = pitches.map((p, i) => {
+            const key = pitchToVexKey(p, clef, keyDef)
+            const stemDirection = stemDirectionForMidi(p.midi, clef)
+            const note = new StaveNote({
+              keys: [key],
+              duration: 'q',
+              clef: clefInfo.clef,
+              autoStem: false,
+              stemDirection,
+            })
+            note.setStemDirection(stemDirection)
+
+            const accidental = extractAccidental(key)
+            if (accidental && needsPrintedAccidental(p, keyDef)) {
+              note.addModifier(new Accidental(accidental))
+            }
+
+            const h: NoteHighlight =
+              highlights?.[i] ??
+              (i === activeIndex ? 'active' : i < activeIndex ? 'locked' : 'none')
+            const color = highlightColor(h)
+            const ink = color ?? '#1c1c1a'
+            note.setStyle({ fillStyle: ink, strokeStyle: ink })
+            note.setStemStyle({ fillStyle: ink, strokeStyle: ink })
+            return note
           })
-          note.setStemDirection(stemDirection)
 
-          const accidental = extractAccidental(key)
-          if (accidental && needsPrintedAccidental(p, keyDef)) {
-            note.addModifier(new Accidental(accidental))
-          }
+          // FormatAndDraw (no Voice) — avoids measure/barline artifacts on short cards.
+          Formatter.FormatAndDraw(context, stave, notes)
+        }
 
-          const h: NoteHighlight =
-            highlights?.[i] ??
-            (i === activeIndex ? 'active' : i < activeIndex ? 'locked' : 'none')
-          const color = highlightColor(h)
-          const ink = color ?? '#1c1c1a'
-          note.setStyle({ fillStyle: ink, strokeStyle: ink })
-          note.setStemStyle({ fillStyle: ink, strokeStyle: ink })
-          return note
-        })
+        // Deterministic crop: fixed vertical band; full stave width horizontally.
+        // getBBox was changing between mic idle → listening redraws and rescaled the staff.
+        const padX = 10
+        const { vbY, vbH } = staffViewBoxVertical(staveY)
+        const vbX = 0 - padX
+        const vbW = logicalW + padX * 2
 
-        // FormatAndDraw (no Voice) — avoids measure/barline artifacts on short cards.
-        Formatter.FormatAndDraw(context, stave, notes)
+        host.dataset.lineSpacing = String(spacingPx)
+        host.dataset.staffSpan = String(VF_STAFF_SPAN * scale)
+        host.dataset.cssWidth = String(cssW)
+        host.dataset.viewBox = `${vbX} ${vbY} ${vbW} ${vbH}`
+
+        finalizeSvg(host, vbX, vbY, vbW, vbH, cssW)
+      } catch (err) {
+        console.error('StaffNotation: draw failed', err)
+        return
       }
-
-      // Deterministic crop: fixed vertical band; full stave width horizontally.
-      // getBBox was changing between mic idle → listening redraws and rescaled the staff.
-      const padX = 10
-      const { vbY, vbH } = staffViewBoxVertical(staveY)
-      const vbX = 0 - padX
-      const vbW = logicalW + padX * 2
-
-      host.dataset.lineSpacing = String(spacingPx)
-      host.dataset.staffSpan = String(VF_STAFF_SPAN * scale)
-      host.dataset.cssWidth = String(cssW)
-      host.dataset.viewBox = `${vbX} ${vbY} ${vbW} ${vbH}`
-
-      finalizeSvg(host, vbX, vbY, vbW, vbH, cssW)
 
       // If fonts raced anyway, notehead hitboxes stay ~31px — redraw once ready.
       if (noteheadMetricsLookBroken(host) && !cancelled && !fontRetryUsed) {
@@ -287,15 +300,26 @@ function needsPrintedAccidental(pitch: Pitch, key: KeyDefinition): boolean {
   return !key.scalePcs.includes(pitch.pitchClass)
 }
 
-/** Wait until Bravura can measure noteheads; otherwise stems attach to fallback widths. */
-async function ensureMusicFonts(): Promise<void> {
+/**
+ * Wait until Bravura can measure noteheads; otherwise stems attach to fallback widths.
+ * Always time out — some iOS / in-app browsers never resolve fonts.load / fonts.ready.
+ */
+async function ensureMusicFonts(budgetMs = 900): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
+  const deadline = new Promise<void>((resolve) => {
+    window.setTimeout(resolve, budgetMs)
+  })
   try {
-    await Promise.all([
-      document.fonts.load('30pt Bravura'),
-      document.fonts.load('30pt Academico'),
+    await Promise.race([
+      deadline,
+      (async () => {
+        await Promise.all([
+          document.fonts.load('30pt Bravura'),
+          document.fonts.load('30pt Academico'),
+        ])
+        await document.fonts.ready
+      })(),
     ])
-    await document.fonts.ready
   } catch {
     // Draw with whatever is available; paint() may retry if metrics look broken.
   }
