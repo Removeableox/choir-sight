@@ -294,7 +294,16 @@ async function runPhone(browser, name, progress) {
   await page.locator('.toast-stack--play-slot .toast-dismiss').click({ timeout: 2_000 }).catch(() => {})
   await page.waitForSelector('.toast-stack--play-slot .toast', { state: 'detached', timeout: 3_000 }).catch(() => {})
   await resetScroll(page)
-  await page.waitForTimeout(150)
+  await page.waitForTimeout(400)
+  // Wait until the play-slot toast stack has collapsed so staff y is stable
+  await page
+    .waitForFunction(() => {
+      const el = document.querySelector('.toast-stack--play-slot')
+      if (!el) return true
+      if (el.querySelector('.toast')) return false
+      return el.getBoundingClientRect().height < 8
+    }, { timeout: 3_000 })
+    .catch(() => {})
 
   const before = await page.locator('[data-testid="staff-panel"]').boundingBox()
   await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
@@ -319,34 +328,55 @@ async function runPhone(browser, name, progress) {
   }
   await shot(page, `${name}-30-octave-high.png`)
 
-  // Mic denied on free practice (tighter chrome) — steps + Try again at scrollY=0
-  await page.evaluate(() => window.__choirSightDemo?.simulateMicDenied?.())
-  await page.getByTestId('mic-denied').waitFor()
-  await assertDeniedFullyInView(page, `${name}-denied-free`)
-  await shot(page, `${name}-50-mic-denied.png`)
-
+  // Steps & jumps BEFORE any denied simulation — motion coaching, not a denied copy
   await page.getByRole('button', { name: /^Home$/i }).click()
   await page.getByTestId('home-view').waitFor()
   await page.getByTestId('steps-jumps').click()
   await enterPlay(page)
-  const motion = page.getByTestId('line-motion-label')
-  if (await motion.count()) {
-    const color = await motion.evaluate((el) => getComputedStyle(el).color)
-    console.log(name, 'motion color', color, await motion.textContent())
+  await page.evaluate(() => window.__choirSightDemo?.resetMicUi?.())
+  // Clear any trophy that pumps on mode entry so motion text / HUD stay unobscured
+  await page.locator('.toast-stack--play-slot .toast-dismiss').click({ timeout: 1_500 }).catch(() => {})
+  await page
+    .waitForSelector('.toast-stack--play-slot .toast', { state: 'detached', timeout: 2_000 })
+    .catch(() => {})
+  await resetScroll(page)
+  await page.getByTestId('enable-mic').waitFor({ timeout: 5_000 })
+  if ((await page.getByTestId('mic-denied').count()) > 0) {
+    throw new Error(`${name}: steps-jumps shot must not show mic-denied panel`)
   }
+  const motion = page.getByTestId('line-motion-label')
+  await motion.waitFor({ timeout: 5_000 })
+  const motionText = ((await motion.textContent()) || '').trim()
+  if (!/step up|step down|jump/i.test(motionText)) {
+    throw new Error(`${name}: expected Steps & jumps motion text, got "${motionText}"`)
+  }
+  const motionColor = await motion.evaluate((el) => getComputedStyle(el).color)
+  console.log(name, 'motion', motionText, motionColor)
+  await assertScrollTop(page, `${name}-40`)
+  await assertStaff(page, `${name}-40`)
   await shot(page, `${name}-40-steps-jumps.png`)
 
-  // Also deny on Steps & jumps — still must fit
+  // Denied on Steps & jumps — steps + Try again at scrollY=0
   await page.evaluate(() => window.__choirSightDemo?.simulateMicDenied?.())
   await page.getByTestId('mic-denied').waitFor()
   await assertDeniedFullyInView(page, `${name}-denied-lines`)
   await shot(page, `${name}-51-mic-denied-lines.png`)
 
+  // Denied on free practice (same compact chrome)
+  await page.getByRole('button', { name: /^Home$/i }).click()
+  await page.getByTestId('home-view').waitFor()
+  await page.getByTestId('free-practice').click()
+  await enterPlay(page)
+  await page.evaluate(() => window.__choirSightDemo?.simulateMicDenied?.())
+  await page.getByTestId('mic-denied').waitFor()
+  await assertDeniedFullyInView(page, `${name}-denied-free`)
+  await shot(page, `${name}-50-mic-denied.png`)
+
   await context.close()
 }
 
 async function runDesktop(browser, name, progress) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const page = await context.newPage()
   await page.addInitScript((payload) => {
     localStorage.clear()
@@ -378,12 +408,16 @@ async function runDesktop(browser, name, progress) {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }))
   })
-  // click scrolls the button — reset afterward and wait for staff before shot
+  // click scrolls the button — reset afterward; must fit at exactly 1280×800
   await page.getByTestId('enable-mic').click()
   await page.getByTestId('mic-denied').waitFor({ timeout: 8_000 })
   await page.getByTestId('mic-denied-steps').waitFor()
   await resetScroll(page)
-  await assertStaff(page, `${name}-70-denied`)
+  await assertDeniedFullyInView(page, `${name}-70-denied`)
+  const vp = page.viewportSize()
+  if (!vp || vp.height !== 800 || vp.width !== 1280) {
+    throw new Error(`${name}: desktop denied must capture at 1280×800, got ${vp?.width}×${vp?.height}`)
+  }
   await shot(page, `${name}-70-mic-denied.png`)
 
   await page.getByRole('button', { name: /^Home$/i }).click()

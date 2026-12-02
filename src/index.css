@@ -1336,10 +1336,14 @@ body {
     grid-template-columns: 1.05fr 0.95fr;
   }
 
-  /* Denied: give recovery steps the full row so Try again isn’t clipped. */
+  /*
+   * Desktop denied at 1280×800: compact HUD + staff so steps and the full
+   * Try again button fit without scrolling or a taller capture viewport.
+   */
   .play-frame:has([data-testid='mic-denied']) .play-bottom,
   .play-frame:has([data-testid='mic-error']) .play-bottom {
     grid-template-columns: 1fr;
+    margin-top: 0.35rem;
   }
 
   .play-frame:has([data-testid='mic-denied']) .action-pad,
@@ -1347,22 +1351,66 @@ body {
     display: none;
   }
 
+  .play-frame:has([data-testid='mic-denied']) .game-hud,
+  .play-frame:has([data-testid='mic-error']) .game-hud {
+    gap: 0.3rem;
+    margin-bottom: 0.35rem;
+    padding: 0.45rem 0.6rem;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .hud-stats-row,
+  .play-frame:has([data-testid='mic-error']) .hud-stats-row {
+    display: none;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .toast-stack--play-slot,
+  .play-frame:has([data-testid='mic-error']) .toast-stack--play-slot {
+    display: none;
+  }
+
   .play-frame:has([data-testid='mic-denied']) .staff-stage,
   .play-frame:has([data-testid='mic-error']) .staff-stage {
-    min-height: 9.5rem;
-    padding: 0.35rem 0.45rem 0.4rem;
+    min-height: 7.25rem;
+    padding: 0.25rem 0.4rem 0.3rem;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .staff-notation,
+  .play-frame:has([data-testid='mic-error']) .staff-notation {
+    transform: scale(0.9);
+    transform-origin: top center;
+    margin-bottom: -0.7rem;
   }
 
   .play-frame:has([data-testid='mic-denied']) .mic-help,
   .play-frame:has([data-testid='mic-error']) .mic-help {
-    gap: 0.35rem;
-    padding: 0.35rem 0.5rem 0.45rem;
+    gap: 0.28rem;
+    padding: 0.3rem 0.45rem 0.4rem;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .mic-help > svg,
+  .play-frame:has([data-testid='mic-error']) .mic-help > svg {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .mic-help h3,
+  .play-frame:has([data-testid='mic-error']) .mic-help h3 {
+    font-size: 1rem;
+    margin: 0;
+  }
+
+  .play-frame:has([data-testid='mic-denied']) .mic-help p,
+  .play-frame:has([data-testid='mic-denied']) .mic-help-steps,
+  .play-frame:has([data-testid='mic-error']) .mic-help p,
+  .play-frame:has([data-testid='mic-error']) .mic-help-steps {
+    font-size: 0.82rem;
+    line-height: 1.3;
   }
 
   .play-frame:has([data-testid='mic-denied']) .mic-help .btn-game,
   .play-frame:has([data-testid='mic-error']) .mic-help .btn-game {
-    min-height: 2.85rem;
-    max-width: 16rem;
+    min-height: 2.75rem;
+    max-width: 14rem;
   }
 }
 

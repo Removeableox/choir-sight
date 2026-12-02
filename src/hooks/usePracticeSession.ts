@@ -78,6 +78,8 @@ declare global {
       setPart: (id: PartId) => void
       /** Force mic-denied UI for Playwright. */
       simulateMicDenied: () => void
+      /** Clear denied/demo mic state back to the Enable CTA (for capture hygiene). */
+      resetMicUi?: () => void
       /** Queue a trophy toast (play-slot); immediate skips the mid-practice defer. Use a real catalog id (e.g. first-lock). */
       forceTrophy?: (id?: string, opts?: { immediate?: boolean }) => void
       getState: () => {
@@ -691,6 +693,20 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
         setMicError(
           'Microphone access was denied. Use the steps below to re-enable it, then try again.',
         )
+      },
+      resetMicUi: () => {
+        setDemoMicUi(false)
+        setMicEnabled(false)
+        setMicPermission('idle')
+        setMicError(null)
+        demoOverrideRef.current = null
+        setOctaveSlip(false)
+        setCoaching(null)
+        setDetectedName(null)
+        setCentsOff(null)
+        setHoldMs(0)
+        setLocked(false)
+        holdStartRef.current = null
       },
       getState: () => ({
         target: targetRef.current.name,
