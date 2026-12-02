@@ -21,6 +21,10 @@ interface GameHUDProps {
   choirMuted: boolean
   syncStatus?: SyncStatus
   syncDetail?: string | null
+  /** Piece title during Sing from a score runs. */
+  sheetTitle?: string | null
+  /** Note vs melody for sheet progress label. */
+  sheetMode?: 'note' | 'melody' | null
   onHome: () => void
   onMap: () => void
   onTrophies: () => void
@@ -50,6 +54,8 @@ export function GameHUD({
   choirMuted,
   syncStatus = 'guest',
   syncDetail = null,
+  sheetTitle = null,
+  sheetMode = null,
   onHome,
   onMap,
   onTrophies,
@@ -62,24 +68,44 @@ export function GameHUD({
   const xp = xpProgressInLevel(progress.xp)
   const cardNum = Math.min(run.cardIndex + 1, run.cardCount)
   const showCards = run.mode !== 'free'
+  const isSheet = run.mode === 'sheet'
+  const sheetHeadline = (sheetTitle?.trim() || 'Sing from a score').trim()
+  const progressKind = isSheet
+    ? sheetMode === 'melody'
+      ? 'MELODY'
+      : 'NOTE'
+    : 'CARD'
 
   return (
     <header className="game-hud panel-game" data-testid="game-hud">
       <div className="hud-top">
         <div className="hud-rank">
-          <span className="hud-level">LVL {xp.level}</span>
-          <span className="hud-rank-title">{rank.title}</span>
+          {isSheet ? (
+            <>
+              <span className="hud-level">SCORE</span>
+              <span className="hud-rank-title" data-testid="hud-sheet-title">
+                {sheetHeadline}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="hud-level">LVL {xp.level}</span>
+              <span className="hud-rank-title">{rank.title}</span>
+            </>
+          )}
         </div>
-        <div className="xp-track hud-xp">
-          <div className="xp-fill" style={{ width: `${Math.round(xp.ratio * 100)}%` }} />
-        </div>
+        {!isSheet && (
+          <div className="xp-track hud-xp">
+            <div className="xp-fill" style={{ width: `${Math.round(xp.ratio * 100)}%` }} />
+          </div>
+        )}
       </div>
 
       <div className="hud-stats-row">
         {showCards ? (
           <div className="round-progress" data-testid="round-progress">
             <span>
-              {run.mode === 'sheet' ? 'NOTE' : 'CARD'} {cardNum} / {run.cardCount}
+              {progressKind} {cardNum} / {run.cardCount}
             </span>
             <div className="pip-row">
               {Array.from({ length: run.cardCount }, (_, i) => (

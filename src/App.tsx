@@ -125,6 +125,10 @@ export default function App() {
 
   const sheetNotesRef = useRef<ScoreNote[]>([])
   const sheetPlanRef = useRef<SheetPracticePlan | null>(null)
+  const [sheetHud, setSheetHud] = useState<{
+    title: string
+    mode: 'note' | 'melody'
+  } | null>(null)
   const sheetMelodyTimerRef = useRef<number | null>(null)
   const sheetLockedThisCardRef = useRef(false)
 
@@ -332,6 +336,7 @@ export default function App() {
       const title = plan.score.title?.trim() || 'Sing from a score'
       const partLabel = VOICE_PARTS[plan.partId].label
       const modeLabel = plan.mode === 'melody' ? 'Melody' : 'Note practice'
+      setSheetHud({ title, mode: plan.mode })
       game.setRunMeta({
         headline: title,
         subline: `${notes.length} note${notes.length === 1 ? '' : 's'} · ${partLabel} · ${modeLabel}`,
@@ -531,6 +536,8 @@ export default function App() {
             choirMuted={practice.choirMuted}
             syncStatus={auth.syncStatus}
             syncDetail={auth.syncDetail}
+            sheetTitle={game.run.mode === 'sheet' ? sheetHud?.title : null}
+            sheetMode={game.run.mode === 'sheet' ? sheetHud?.mode : null}
             onHome={game.goHome}
             onMap={game.goHome}
             onTrophies={() => setShowTrophies(true)}

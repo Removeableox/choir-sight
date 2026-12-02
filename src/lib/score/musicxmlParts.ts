@@ -300,11 +300,17 @@ function rangeFit(byPart: Record<PartId, ScoreNote[]>): number {
   return total === 0 ? 0 : ok / total
 }
 
+export type SatbParseFailure = 'not_satb' | 'unstable' | 'too_sparse'
+
+export type SatbParseResult =
+  | { ok: true; score: ScoreDocument }
+  | { ok: false; reason: SatbParseFailure }
+
 /**
- * Turn MusicXML into SATB events. Returns null when the layout is not a
- * confident four-part choir reading.
+ * Turn MusicXML into a confident SATB score, or a typed reject reason.
+ * Piano grand-staff pages and unstable angled reads are refused — we do not guess.
  */
-export function musicXmlToSatb(xml: string): ScoreDocument | null {
+export function parseMusicXmlSatb(xml: string): SatbParseResult {
   const { title, notesByPartId, partNames, stavesDeclared } = collectRawNotes(xml)
 
   let events: ScoreEvent[] | null = null
@@ -326,7 +332,7 @@ export function musicXmlToSatb(xml: string): ScoreDocument | null {
         labeled.every((n) => /piano|organ|keyboard|harmonium/i.test(n) || !n.trim()))
 
     if (choirish.length >= 2 && !onlyReduction) {
-      return null
+      return { ok: false, reason: 'not_satb' }
     }
 
     // Single grand-staff reduction (typical hymn / SATB on two staves).
@@ -339,50 +345,73 @@ export function musicXmlToSatb(xml: string): ScoreDocument | null {
     }
   }
 
-  if (!events || !layout || events.length < 4) return null
+  if (!events || !layout || events.length < 4) {
+    return { ok: false, reason: events && events.length > 0 ? 'too_sparse' : 'not_satb' }
+  }
 
   const byPart = buildByPart(events)
   const counts = PART_IDS.map((p) => byPart[p].length)
   // Need all four parts present with a few notes each.
-  if (counts.some((c) => c < 4)) return null
+  if (counts.some((c) => c < 4)) return { ok: false, reason: 'too_sparse' }
   const maxC = Math.max(...counts)
   const minC = Math.min(...counts)
   // Wildly unbalanced parts usually means a bad staff split — refuse to guess.
-  if (minC > 0 && maxC / minC > 2.8) return null
+  if (minC > 0 && maxC / minC > 2.8) return { ok: false, reason: 'unstable' }
 
   const fit = rangeFit(byPart)
-  if (fit < 0.6) return null
+  if (fit < 0.6) return { ok: false, reason: 'not_satb' }
 
   const measureCount = Math.max(...events.map((e) => e.measure), 1)
+  const fullFour = events.filter(
+    (e) =>
+      e.parts.soprano != null &&
+      e.parts.alto != null &&
+      e.parts.tenor != null &&
+      e.parts.bass != null,
+  ).length
+  const fullFourRatio = fullFour / events.length
+  const avgParts =
+    events.reduce((n, e) => n + Object.keys(e.parts).length, 0) / events.length
+
+  // Piano etudes and single-line + accompaniment often land as sparse columns
+  // (avg ~1.8 parts). Real SATB hymns keep ~3–4 voices sounding together.
+  if (layout === 'grand-staff-satb' && avgParts < 2.5) {
+    return { ok: false, reason: 'not_satb' }
+  }
+  if (layout === 'grand-staff-satb' && fullFourRatio < 0.3 && avgParts < 3.2) {
+    return { ok: false, reason: 'not_satb' }
+  }
 
   // Short pages must be tightly balanced. Angled photos of a clean 3-measure
   // hymn often invent a 4th measure and drop a voice (e.g. 13/13/8/8) — reject
-  // those rather than practice the wrong count. Longer grand-staff pages keep
-  // the looser gates above; do not lower confidence just to accept a photo.
+  // those rather than practice the wrong count. Do not lower the bar just to
+  // accept a photo; real hymns like Adeste (~0.69 full-four) still pass.
   const shortPage = measureCount <= 6 || events.length <= 20
   if (shortPage) {
-    if (minC > 0 && maxC / minC > 1.35) return null
-    const fullFour = events.filter(
-      (e) =>
-        e.parts.soprano != null &&
-        e.parts.alto != null &&
-        e.parts.tenor != null &&
-        e.parts.bass != null,
-    ).length
-    if (fullFour / events.length < 0.75) return null
+    if (minC > 0 && maxC / minC > 1.35) return { ok: false, reason: 'unstable' }
+    if (fullFourRatio < 0.65) return { ok: false, reason: 'unstable' }
   }
 
   const sections = suggestSections(events.length, measureCount, events)
 
   return {
-    title,
-    events,
-    byPart,
-    sections,
-    layout,
-    rangeFit: fit,
-    measureCount,
+    ok: true,
+    score: {
+      title,
+      events,
+      byPart,
+      sections,
+      layout,
+      rangeFit: fit,
+      measureCount,
+    },
   }
+}
+
+/** Turn MusicXML into SATB events, or null when the layout is not confident. */
+export function musicXmlToSatb(xml: string): ScoreDocument | null {
+  const parsed = parseMusicXmlSatb(xml)
+  return parsed.ok ? parsed.score : null
 }
 
 /** Notes for one part inside an event range (for practice queues). */

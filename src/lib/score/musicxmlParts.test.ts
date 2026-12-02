@@ -46,12 +46,21 @@ describe('musicXmlToSatb', () => {
     expect(musicXmlToSatb(load('satb-angled.musicxml'))).toBeNull()
   })
 
-  it('still accepts a longer grand-staff page with Opening / Closing sections', () => {
-    const score = musicXmlToSatb(load('grand-staff.musicxml'))
+  it('rejects a piano grand-staff study that is not four choir parts', () => {
+    expect(musicXmlToSatb(load('grand-staff.musicxml'))).toBeNull()
+  })
+
+  it('accepts a real Adeste Fideles SATB hymn read', () => {
+    const score = musicXmlToSatb(load('adeste.musicxml'))
     expect(score).not.toBeNull()
-    expect(score!.measureCount).toBeGreaterThan(6)
-    expect(score!.sections.some((s) => s.id === 'opening')).toBe(true)
-    expect(score!.sections.some((s) => s.id === 'closing')).toBe(true)
+    expect(score!.byPart.bass.length).toBeGreaterThanOrEqual(8)
+    expect(score!.layout).toBe('grand-staff-satb')
+  })
+
+  it('accepts a real Genevan four-voice texture', () => {
+    const score = musicXmlToSatb(load('genevan.musicxml'))
+    expect(score).not.toBeNull()
+    expect(score!.events.every((e) => Object.keys(e.parts).length === 4)).toBe(true)
   })
 
   it('slices notes for a section range', () => {

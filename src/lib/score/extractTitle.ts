@@ -19,6 +19,21 @@ export function normalizeScoreTitle(raw: string): string {
     .trim()
 }
 
+/** Drop OCR garbage that should never appear as a piece title. */
+export function isPlausibleScoreTitle(title: string): boolean {
+  const t = title.trim()
+  if (t.length < 4 || t.length > 72) return false
+  if (/^©/.test(t)) return false
+  const letters = (t.match(/[A-Za-z]/g) || []).length
+  if (letters < 4) return false
+  if (letters / t.length < 0.45) return false
+  // Reject shattered OCR like "Fl ed Ob".
+  const words = t.split(/\s+/).filter(Boolean)
+  if (words.length >= 2 && words.every((w) => w.length <= 2)) return false
+  if (JUNK.test(t) && t.length < 18) return false
+  return true
+}
+
 function cleanLine(line: string): string {
   return normalizeScoreTitle(line)
 }

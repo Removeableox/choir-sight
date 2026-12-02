@@ -24,6 +24,7 @@ interface SheetScoreViewProps {
 export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreViewProps) {
   const [phase, setPhase] = useState<Phase>('pick')
   const [progressLabel, setProgressLabel] = useState('Reading the page…')
+  const [rejectHeading, setRejectHeading] = useState('We couldn’t read this page')
   const [rejectMessage, setRejectMessage] = useState('')
   const [rejectTip, setRejectTip] = useState('')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -118,6 +119,7 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
       })
       if (ac.signal.aborted) return
       if (!result.ok) {
+        setRejectHeading(result.heading)
         setRejectMessage(result.message)
         setRejectTip(result.tip)
         setPhase('reject')
@@ -128,8 +130,9 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
     } catch (err) {
       if (ac?.signal.aborted) return
       console.warn('[sheet] read failed', err)
+      setRejectHeading('Something went wrong')
       setRejectMessage('Something went wrong while reading the page.')
-      setRejectTip('Try again with a sharper photo or a clearer PDF.')
+      setRejectTip('Try again with the same page, or a sharper photo.')
       setPhase('reject')
     }
   }, [])
@@ -192,12 +195,11 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
             <div className="sheet-upload-copy">
               <h2 className="sheet-upload-title">Bring a choir page</h2>
               <p className="sheet-upload-hint">
-                Photo or PDF of a printed SATB system. Best results: straight-on, bright light, full
-                system in frame. The reader stays on your device.
+                Photo or PDF of a choir page. Best results: straight-on, bright light, full page in
+                frame. The reader stays on your device.
               </p>
               <p className="sheet-upload-hint sheet-upload-setup">
-                First setup can take about a minute (sizable download) — fine on Wi‑Fi, slower on
-                cellular.
+                First setup can take about a minute, especially off Wi‑Fi.
               </p>
             </div>
             <div className="sheet-upload-actions">
@@ -247,7 +249,7 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
           <p className="sheet-reading-label">{progressLabel}</p>
           <p className="sheet-reading-sub">This stays on your device — nothing is uploaded.</p>
           <p className="sheet-reading-sub" data-testid="sheet-first-setup-note">
-            First setup can take about a minute — it is a sizable download, especially on cellular.
+            First setup can take about a minute, especially off Wi‑Fi.
           </p>
         </section>
       )}
@@ -257,7 +259,7 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
           {previewUrl && (
             <img src={previewUrl} alt="Rejected page" className="sheet-preview-img dim" />
           )}
-          <h2>We need a clearer page</h2>
+          <h2 data-testid="sheet-reject-heading">{rejectHeading}</h2>
           <p data-testid="sheet-reject-message">{rejectMessage}</p>
           <p className="sheet-reject-tip" data-testid="sheet-reject-tip">
             Tip: {rejectTip}
@@ -338,7 +340,7 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
 
           <p className="sheet-mode-blurb">
             {mode === 'note'
-              ? 'Waits on each note — sing and hold to lock, same as flash cards.'
+              ? 'Waits on each note — sing and hold to lock.'
               : 'Keeps time with a simple piano. Score comes at the end.'}
           </p>
 
@@ -350,7 +352,7 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
                 onChange={(e) => setDistractor(e.target.checked)}
                 data-testid="sheet-distractor"
               />
-              Play the other parts softly (choir distractor)
+              Play the other parts softly
             </label>
           )}
 

@@ -84,6 +84,8 @@ declare global {
         partId: PartId
         clef: string
       }
+      /** Current target MIDI (for desk/phone parity checks). */
+      currentMidi: () => number | null
     }
   }
 }
@@ -627,6 +629,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
         partId,
         clef: getPart(partId).clef,
       }),
+      currentMidi: () => targetRef.current?.midi ?? null,
     }
     return () => {
       delete window.__choirSightDemo

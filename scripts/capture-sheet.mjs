@@ -198,10 +198,16 @@ try {
     await page.waitForTimeout(600)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
     const hudProgress = ((await page.getByTestId('round-progress').textContent()) || '').trim()
-    console.log('note-practice HUD progress', hudProgress)
+    const hudTitle = ((await page.getByTestId('hud-sheet-title').textContent()) || '').trim()
+    const deskMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
+    console.log('note-practice HUD', { hudProgress, hudTitle, deskMidi })
     if (!/^NOTE\b/i.test(hudProgress) || /\bCARD\b/i.test(hudProgress)) {
       throw new Error(`sheet HUD should say NOTE not CARD, got "${hudProgress}"`)
     }
+    if (!hudTitle || /clef reader/i.test(hudTitle)) {
+      throw new Error(`sheet HUD should show piece title, got "${hudTitle}"`)
+    }
+    globalThis.__sheetDeskMidi = deskMidi
     await shot(page, 'sheet-07-note-practice-desktop.png')
 
     await page.evaluate(() => {
@@ -239,10 +245,14 @@ try {
       throw new Error('not-score.png must be rejected')
     }
     await noteOutcome(page, 'not-score.png')
+    const nmHeading = ((await page.getByTestId('sheet-reject-heading').textContent()) || '').trim()
+    if (/clearer page/i.test(nmHeading)) {
+      throw new Error(`non-music reject must not say clearer page, got "${nmHeading}"`)
+    }
     await shot(page, 'sheet-09-reject-desktop.png')
   })
 
-  // Angled photo — prefer reject when counts are unconfident; if accepted, title must be O…
+  // Angled photo — must reject unconfident counts (not show © / wrong note totals)
   await withViewport(browser, { width: 1280, height: 900 }, 'angled', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
@@ -250,40 +260,60 @@ try {
     await waitReadyOrReject(page)
     const ok = await noteOutcome(page, 'satb-angled.png')
     if (ok) {
-      const angledTitle = ((await page.getByTestId('sheet-title').textContent()) || '').trim()
-      console.log('angled ready title', angledTitle)
-      if (/^©/.test(angledTitle)) {
-        throw new Error(`angled title still has leading ©: "${angledTitle}"`)
-      }
-      if (!/^O Come/i.test(angledTitle)) {
-        throw new Error(`angled ready title should be O Come…, got "${angledTitle}"`)
-      }
-      const summary = ((await page.locator('.sheet-ready-meta').textContent()) || '').trim()
-      console.log('angled ready summary', summary)
+      throw new Error('angled page must be rejected when the read is unstable')
     }
-    await shot(page, ok ? 'sheet-10-angled-ready-desktop.png' : 'sheet-10-angled-reject-desktop.png')
+    const heading = ((await page.getByTestId('sheet-reject-heading').textContent()) || '').trim()
+    console.log('angled reject heading', heading)
+    await shot(page, 'sheet-10-angled-reject-desktop.png')
   })
 
-  // Real published pages: Wikimedia Adeste (rasterized SVG) + homr golden grand staff
+  // Real published SATB: Adeste + Genevan + Bach O Haupt
   await withViewport(browser, { width: 1280, height: 900 }, 'adeste', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
     await uploadSample(page, 'adeste.png')
     await waitReadyOrReject(page)
     const ok = await noteOutcome(page, 'adeste.png (Wikimedia Adeste Fideles)')
-    await shot(page, ok ? 'sheet-10b-real-adeste-ready-desktop.png' : 'sheet-10b-real-adeste-reject-desktop.png')
+    if (!ok) throw new Error('Adeste Fideles real SATB hymn must accept')
+    const title = ((await page.getByTestId('sheet-title').textContent()) || '').trim()
+    if (/^©/.test(title)) throw new Error(`Adeste title still has ©: "${title}"`)
+    await shot(page, 'sheet-10b-real-adeste-ready-desktop.png')
   })
 
+  await withViewport(browser, { width: 1280, height: 900 }, 'genevan', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'genevan.png')
+    await waitReadyOrReject(page)
+    const ok = await noteOutcome(page, 'genevan.png (Four-voice Genevan psalter)')
+    if (!ok) throw new Error('Genevan four-voice sample must accept')
+    await shot(page, 'sheet-10d-real-genevan-ready-desktop.png')
+  })
+
+  await withViewport(browser, { width: 1280, height: 900 }, 'ohaupt', async (page) => {
+    await seed(page, 'bass')
+    await openSheet(page)
+    await uploadSample(page, 'o-haupt.jpg')
+    await waitReadyOrReject(page)
+    const ok = await noteOutcome(page, 'o-haupt.jpg (Bach O Haupt chorale)')
+    await shot(page, ok ? 'sheet-10e-real-ohaupt-ready-desktop.png' : 'sheet-10e-real-ohaupt-reject-desktop.png')
+  })
+
+  // Piano grand-staff study must NOT invent choir parts
   await withViewport(browser, { width: 1280, height: 900 }, 'grand', async (page) => {
     await seed(page, 'bass')
     await openSheet(page)
     await uploadSample(page, 'grand-staff-real.png')
     await waitReadyOrReject(page)
-    const ok = await noteOutcome(page, 'grand-staff-real.png (homr golden grand-staff-300dpi)')
-    await shot(
-      page,
-      ok ? 'sheet-10c-real-grandstaff-ready-desktop.png' : 'sheet-10c-real-grandstaff-reject-desktop.png',
-    )
+    const ok = await noteOutcome(page, 'grand-staff-real.png (piano Grand Staff Study)')
+    if (ok) throw new Error('piano Grand Staff Study must be rejected as not SATB')
+    const heading = ((await page.getByTestId('sheet-reject-heading').textContent()) || '').trim()
+    const tip = ((await page.getByTestId('sheet-reject-tip').textContent()) || '').trim()
+    console.log('piano reject', heading, tip)
+    if (/clearer page|hold the phone steady/i.test(`${heading} ${tip}`)) {
+      throw new Error('piano reject must not blame camera shake / clearer photo')
+    }
+    await shot(page, 'sheet-10c-real-grandstaff-reject-desktop.png')
   })
 
   // Melody mid-run + sheet results (desktop)
@@ -360,6 +390,21 @@ try {
     await page.getByTestId('play-view').waitFor()
     await page.waitForTimeout(500)
     await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
+    const phoneMidi = await page.evaluate(() => window.__choirSightDemo?.currentMidi?.() ?? null)
+    const phoneHud = ((await page.getByTestId('round-progress').textContent()) || '').trim()
+    console.log('phone note-practice', { phoneMidi, phoneHud, deskMidi: globalThis.__sheetDeskMidi })
+    if (!/^NOTE\b/i.test(phoneHud) || /\bCARD\b/i.test(phoneHud)) {
+      throw new Error(`phone sheet HUD should say NOTE not CARD, got "${phoneHud}"`)
+    }
+    if (
+      globalThis.__sheetDeskMidi != null &&
+      phoneMidi != null &&
+      globalThis.__sheetDeskMidi !== phoneMidi
+    ) {
+      throw new Error(
+        `desk/phone Note 1 MIDI mismatch: desk=${globalThis.__sheetDeskMidi} phone=${phoneMidi}`,
+      )
+    }
     await shot(page, 'sheet-16-note-practice-phone.png')
   })
 

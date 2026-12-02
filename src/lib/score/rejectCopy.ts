@@ -1,32 +1,45 @@
 import type { RejectReason } from './types'
 
-const COPY: Record<RejectReason, { message: string; tip: string }> = {
+const COPY: Record<RejectReason, { message: string; tip: string; heading: string }> = {
   not_music: {
+    heading: 'That isn’t a choir page',
     message: 'That doesn’t look like choir sheet music.',
-    tip: 'Try a photo of the printed page, or a clear PDF scan.',
+    tip: 'Try a photo of a printed choir page, or a clear PDF scan.',
   },
   blurry: {
-    message: 'We couldn’t read the staves clearly enough.',
-    tip: 'Hold the phone steady, get closer, and use brighter light.',
+    heading: 'We couldn’t read this page',
+    message: 'We couldn’t make out the notes clearly enough.',
+    tip: 'If the photo is already sharp, try a straighter angle. Otherwise get closer with brighter light.',
   },
   not_satb: {
+    heading: 'Not a four-part choir page',
     message: 'We found music, but not a clear four-part choir layout.',
-    tip: 'Use a page with Soprano, Alto, Tenor, and Bass (or a grand-staff hymn).',
+    tip: 'Use a hymn or octavo with Soprano and Alto on the top staff and Tenor and Bass on the bottom — or four labeled choir parts.',
+  },
+  unstable: {
+    heading: 'We need a straighter photo',
+    message: 'The parts didn’t come through consistently enough to practice.',
+    tip: 'Hold the page square to the camera and capture the full system in one shot.',
   },
   too_sparse: {
+    heading: 'Not enough notes to practice',
     message: 'Too few notes came through to practice safely.',
-    tip: 'Capture a fuller system — straighter and sharper usually helps.',
+    tip: 'Capture a fuller system — a straighter, complete choir page usually helps.',
   },
   engine: {
+    heading: 'Something went wrong',
     message: 'Something went wrong while reading the page.',
-    tip: 'Try again, or use a sharper photo. No account or key is needed.',
+    tip: 'Try again with the same page, or a sharper photo. No account or key is needed.',
   },
   bad_input: {
+    heading: 'We couldn’t open that file',
     message: 'We couldn’t open that file.',
     tip: 'Use a photo (JPEG/PNG) or a PDF of the score.',
   },
 }
 
-export function rejectCopy(reason: RejectReason): { message: string; tip: string } {
+export function rejectCopy(
+  reason: RejectReason,
+): { message: string; tip: string; heading: string } {
   return COPY[reason]
 }

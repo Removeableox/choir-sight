@@ -1,5 +1,9 @@
-import { extractPrintedTitle, normalizeScoreTitle } from './extractTitle'
-import { musicXmlToSatb } from './musicxmlParts'
+import {
+  extractPrintedTitle,
+  isPlausibleScoreTitle,
+  normalizeScoreTitle,
+} from './extractTitle'
+import { parseMusicXmlSatb } from './musicxmlParts'
 import { rejectCopy } from './rejectCopy'
 import type { ScoreReadResult } from './types'
 
@@ -119,10 +123,11 @@ export async function recognizeScoreImage(
     return { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') }
   }
 
-  const score = musicXmlToSatb(xml)
-  if (!score) {
-    return { ok: false, reason: 'not_satb', ...rejectCopy('not_satb') }
+  const parsed = parseMusicXmlSatb(xml)
+  if (!parsed.ok) {
+    return { ok: false, reason: parsed.reason, ...rejectCopy(parsed.reason) }
   }
+  const score = parsed.score
   if (score.events.length < 4) {
     return { ok: false, reason: 'too_sparse', ...rejectCopy('too_sparse') }
   }
@@ -148,7 +153,8 @@ export async function recognizeScoreImage(
   // Always normalize — MusicXML / OMR logs can carry the same ©→O OCR glitch
   // as top-band Tesseract, and those paths skip extractPrintedTitle.
   if (score.title?.trim()) {
-    score.title = normalizeScoreTitle(score.title)
+    const cleaned = normalizeScoreTitle(score.title)
+    score.title = isPlausibleScoreTitle(cleaned) ? cleaned : null
   }
 
   return { ok: true, score }

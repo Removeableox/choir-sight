@@ -46,6 +46,7 @@ export type RejectReason =
   | 'not_music'
   | 'blurry'
   | 'not_satb'
+  | 'unstable'
   | 'too_sparse'
   | 'engine'
   | 'bad_input'
@@ -53,6 +54,8 @@ export type RejectReason =
 export interface ScoreReject {
   ok: false
   reason: RejectReason
+  /** Short reject heading matched to the reason. */
+  heading: string
   /** Plain-language message for the singer. */
   message: string
   tip: string
