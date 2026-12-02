@@ -417,6 +417,29 @@ export function SheetScoreView({ preferredPart, onBack, onStart }: SheetScoreVie
                 >
                   <Camera size={18} /> Take a photo
                 </button>
+                <button
+                  type="button"
+                  className="btn-game"
+                  data-testid="sheet-try-sample"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        const url = new URL(
+                          'samples/satb-clean.png',
+                          import.meta.env.BASE_URL || './',
+                        ).toString()
+                        const res = await fetch(url)
+                        if (!res.ok) throw new Error('sample missing')
+                        const blob = await res.blob()
+                        await readImage(blob, 'satb-clean.png', null)
+                      } catch {
+                        /* keep reject/upload path unchanged if sample unavailable */
+                      }
+                    })()
+                  }}
+                >
+                  <Music2 size={18} /> Try a sample hymn
+                </button>
               </div>
             </div>
           ) : (

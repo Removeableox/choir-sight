@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { SELECTABLE_KEYS, KEYS } from '../../lib/music/keys'
 import type { KeyId, ModeId, PartId } from '../../lib/music/types'
@@ -29,7 +29,7 @@ interface SettingsDrawerProps {
   phraseLength?: 4 | 6
   setPhraseLength?: (v: 4 | 6) => void
   preferredPart?: PartId
-  setPreferredPart?: (v: PartId) => void
+  setPreferredPart?: (p: PartId) => void
   freePlay?: boolean
   allowChromatic: boolean
   dailyGoalMinutes?: number
@@ -41,13 +41,60 @@ interface SettingsDrawerProps {
 
 export function SettingsDrawer(props: SettingsDrawerProps) {
   const [customGoal, setCustomGoal] = useState(String(props.dailyGoalMinutes ?? 10))
+  const titleId = useId()
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    openerRef.current = document.activeElement as HTMLElement | null
+    const focusTarget =
+      closeBtnRef.current ??
+      dialogRef.current?.querySelector<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      )
+    focusTarget?.focus()
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        props.onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      openerRef.current?.focus?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/unmount only
+  }, [])
 
   return (
-    <div className="modal-backdrop" data-testid="settings-drawer">
-      <div className="modal-card panel-game settings-card" role="dialog" aria-modal="true" aria-label="Settings">
+    <div
+      className="modal-backdrop"
+      data-testid="settings-drawer"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) props.onClose()
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="modal-card panel-game settings-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-label="Settings"
+      >
         <div className="modal-head">
-          <h2>Settings</h2>
-          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="Close settings">
+          <h2 id={titleId}>Settings</h2>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="icon-btn"
+            onClick={props.onClose}
+            aria-label="Close settings"
+            data-testid="settings-close"
+          >
             <X size={18} />
           </button>
         </div>

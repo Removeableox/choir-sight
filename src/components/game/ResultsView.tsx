@@ -101,6 +101,14 @@ export function ResultsView({
           </div>
         </div>
 
+        {summary.octaveSlips > 0 && (
+          <p className="results-octave-note" data-testid="results-octave-note">
+            {summary.octaveSlips === 1
+              ? 'One note was in the wrong octave — coaching asked you to raise or drop an octave to the written pitch.'
+              : `${summary.octaveSlips} notes were in the wrong octave — coaching asked you to raise or drop an octave to the written pitch.`}
+          </p>
+        )}
+
         <div className="results-xp" data-testid="results-xp-bar">
           <div className="xp-row">
             <span>LVL {xpBar.level}</span>

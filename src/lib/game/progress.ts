@@ -55,6 +55,25 @@ export function defaultProgress(preferredPart: PartId = 'soprano'): PlayerProgre
   }
 }
 
+/** True when localStorage already holds singer progress (guest or seeded). */
+export function hasStoredProgress(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return false
+    const parsed = JSON.parse(raw) as Partial<PlayerProgress>
+    return (
+      typeof parsed === 'object' &&
+      parsed != null &&
+      (parsed.onboardingComplete === true ||
+        (typeof parsed.xp === 'number' && parsed.xp > 0) ||
+        (typeof parsed.totalLocks === 'number' && parsed.totalLocks > 0) ||
+        (Array.isArray(parsed.unlockedLevels) && parsed.unlockedLevels.length > 1))
+    )
+  } catch {
+    return false
+  }
+}
+
 export function loadProgress(): PlayerProgress {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -99,8 +118,16 @@ export function loadProgress(): PlayerProgress {
       octaveCleanRuns:
         typeof parsed.octaveCleanRuns === 'number' ? parsed.octaveCleanRuns : 0,
       // Pre-Round-9 saves omit this flag — don't force welcome again.
-      onboardingComplete:
-        typeof parsed.onboardingComplete === 'boolean' ? parsed.onboardingComplete : true,
+      // Never silently re-onboard when localStorage already has practice progress
+      // (offline / partial shell must not send a guest or seeded singer to Welcome).
+      onboardingComplete: (() => {
+        if (typeof parsed.onboardingComplete !== 'boolean') return true
+        if (parsed.onboardingComplete) return true
+        const practiced =
+          (typeof parsed.totalLocks === 'number' && parsed.totalLocks > 0) ||
+          (typeof parsed.xp === 'number' && parsed.xp > 0)
+        return practiced ? true : false
+      })(),
       userRangeMinMidi:
         typeof parsed.userRangeMinMidi === 'number' ? parsed.userRangeMinMidi : null,
       userRangeMaxMidi:

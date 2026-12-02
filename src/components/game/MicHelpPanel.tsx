@@ -14,10 +14,14 @@ interface MicHelpPanelProps {
   onResumeAudio?: () => void
 }
 
+function looksLikeDenied(error: string | null): boolean {
+  return !!error && /permission|denied|blocked|not allowed/i.test(error)
+}
+
 export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: MicHelpPanelProps) {
   const insecure = !isSecureMicContext() || permission === 'insecure'
   const unsupported = !isMicApiSupported() || permission === 'unsupported'
-  const denied = permission === 'denied'
+  const denied = permission === 'denied' || (permission === 'error' && looksLikeDenied(error))
   const noDevice = permission === 'no-device'
   const help = denied ? micDeniedHelp() : null
   const ios = isLikelyIosSafari()
@@ -54,7 +58,7 @@ export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: Mic
         <Mic size={28} />
         <h3>{help?.title ?? 'Microphone blocked'}</h3>
         <p>{error ?? 'Permission was denied.'}</p>
-        <ol className="mic-help-steps">
+        <ol className="mic-help-steps" data-testid="mic-denied-steps">
           {(help?.steps ?? []).map((s) => (
             <li key={s}>{s}</li>
           ))}
@@ -85,6 +89,11 @@ export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: Mic
         <Mic size={28} />
         <h3>Microphone unavailable</h3>
         <p>{error ?? 'Something went wrong opening the mic.'}</p>
+        <ol className="mic-help-steps" data-testid="mic-error-steps">
+          <li>Close other apps that might be using the microphone.</li>
+          <li>Check the site’s microphone permission in the address bar.</li>
+          <li>Tap Try again, or reload the page if it still fails.</li>
+        </ol>
         <button type="button" className="btn-game primary" onClick={onEnable}>
           <Mic size={16} /> Try again
         </button>
@@ -95,11 +104,10 @@ export function MicHelpPanel({ permission, error, onEnable, onResumeAudio }: Mic
   return (
     <div className="mic-cta" data-testid="mic-cta">
       <Mic size={28} className="mic-cta-icon" />
-      <p>Turn on the mic, then sing the written note in the right octave and hold it briefly to lock.</p>
+      <p>Turn on the mic, then sing the written note and hold briefly to lock.</p>
       {ios && (
         <p className="mic-ios-note" data-testid="mic-ios-note">
-          iPhone: tap Enable once to unlock audio. Unmute the Silent switch to hear hints and the
-          choir.
+          iPhone: tap Enable once. Unmute Silent to hear hints and the choir.
         </p>
       )}
       <button type="button" className="btn-game primary" onClick={onEnable} data-testid="enable-mic">

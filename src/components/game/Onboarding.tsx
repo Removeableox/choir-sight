@@ -21,7 +21,7 @@ interface OnboardingProps {
   reopen?: boolean
 }
 
-const STEPS = ['welcome', 'part', 'mic', 'card'] as const
+const STEPS = ['welcome', 'part', 'proof', 'mic', 'card'] as const
 type Step = (typeof STEPS)[number]
 
 export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: OnboardingProps) {
@@ -30,8 +30,9 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
   const [showRange, setShowRange] = useState(false)
   const [lowMidi, setLowMidi] = useState<number | null>(null)
   const [highMidi, setHighMidi] = useState<number | null>(null)
-  const [listening, setListening] = useState<'low' | 'high' | null>(null)
+  const [listening, setListening] = useState<'low' | 'high' | 'proof' | null>(null)
   const [listenHint, setListenHint] = useState<string | null>(null)
+  const [proofHeard, setProofHeard] = useState<string | null>(null)
   const detectorRef = useRef<ReturnType<typeof createMicDetector> | null>(null)
   const samplesRef = useRef<number[]>([])
 
@@ -58,7 +59,7 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
   }, [])
 
   const startListen = useCallback(
-    async (which: 'low' | 'high') => {
+    async (which: 'low' | 'high' | 'proof') => {
       stopListen()
       setListenHint(null)
       samplesRef.current = []
@@ -70,6 +71,7 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
         }
       })
       detectorRef.current = detector
+      const listenMs = which === 'proof' ? 10_000 : 2200
       try {
         await detector.start()
         window.setTimeout(() => {
@@ -78,19 +80,30 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
           detectorRef.current = null
           setListening(null)
           if (samples.length < 3) {
-            setListenHint('Could not hear a steady pitch — try again a little louder.')
+            setListenHint(
+              which === 'proof'
+                ? 'Could not hear a steady pitch — try again, or skip to the home screen.'
+                : 'Could not hear a steady pitch — try again a little louder.',
+            )
             return
           }
           const sorted = [...samples].sort((a, b) => a - b)
           const mid = sorted[Math.floor(sorted.length / 2)]!
           const rounded = Math.round(mid)
           if (which === 'low') setLowMidi(rounded)
-          else setHighMidi(rounded)
-          setListenHint(`Captured ${formatPitchName(rounded)}`)
-        }, 2200)
+          else if (which === 'high') setHighMidi(rounded)
+          else {
+            setProofHeard(formatPitchName(rounded))
+          }
+          setListenHint(`Heard ${formatPitchName(rounded)}`)
+        }, listenMs)
       } catch {
         setListening(null)
-        setListenHint('Mic unavailable — you can skip the range check.')
+        setListenHint(
+          which === 'proof'
+            ? 'Mic unavailable — you can skip to the home screen.'
+            : 'Mic unavailable — you can skip the range check.',
+        )
       }
     },
     [stopListen],
@@ -162,9 +175,59 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
                 type="button"
                 className="btn-game primary"
                 data-testid="onboard-part-next"
+                onClick={() => setStep('proof')}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 'proof' && (
+          <div className="onboard-step" data-testid="onboard-proof">
+            <h2>
+              <Mic size={22} /> Hear you sing
+            </h2>
+            <p>
+              Tap Listen, then sing any comfortable note for a few seconds. This proves the phone can
+              hear your pitch — nothing is uploaded.
+            </p>
+            {proofHeard ? (
+              <p className="onboard-soft" data-testid="onboard-proof-heard">
+                Nice — heard {proofHeard}. Continue for a quick tip, or skip to practice.
+              </p>
+            ) : (
+              <p className="onboard-soft">About 10 seconds. Skip anytime to go straight to home.</p>
+            )}
+            {listenHint && step === 'proof' && <p className="onboard-soft">{listenHint}</p>}
+            <div className="onboard-actions">
+              <button type="button" className="btn-game" onClick={() => setStep('part')}>
+                Back
+              </button>
+              <button
+                type="button"
+                className="btn-game primary"
+                data-testid="onboard-proof-listen"
+                disabled={listening === 'proof'}
+                onClick={() => void startListen('proof')}
+              >
+                {listening === 'proof' ? 'Listening…' : proofHeard ? 'Listen again' : 'Listen'}
+              </button>
+              <button
+                type="button"
+                className="btn-game"
+                data-testid="onboard-proof-continue"
                 onClick={() => setStep('mic')}
               >
                 Continue
+              </button>
+              <button
+                type="button"
+                className="btn-game"
+                data-testid="onboard-proof-skip"
+                onClick={finish}
+              >
+                <SkipForward size={16} /> Skip to home
               </button>
             </div>
           </div>
@@ -193,7 +256,7 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
               </p>
             )}
             <div className="onboard-actions">
-              <button type="button" className="btn-game" onClick={() => setStep('part')}>
+              <button type="button" className="btn-game" onClick={() => setStep('proof')}>
                 Back
               </button>
               <button
@@ -218,13 +281,13 @@ export function Onboarding({ initialPart, onComplete, onDismiss, reopen }: Onboa
                 <strong>See</strong> the note on your staff (right octave matters).
               </li>
               <li>
-                <strong>Sing</strong> it — the meter shows cents sharp or flat.
+                <strong>Sing</strong> it — the meter shows if you’re a little sharp or flat.
               </li>
               <li>
-                <strong>Hold</strong> within ±35¢ for about half a second to lock.
+                <strong>Hold</strong> the written note, in the right octave, briefly to lock.
               </li>
               <li>
-                Wrong octave? Octave Guard coaches you and resets the combo.
+                Wrong octave? Coaching tells you to raise or drop — then try again.
               </li>
             </ol>
 

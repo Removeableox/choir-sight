@@ -45,7 +45,12 @@ function ToastItem({
       data-testid="toast"
     >
       <span>{toast.text}</span>
-      <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
+      <button
+        type="button"
+        className="toast-dismiss"
+        aria-label="Dismiss"
+        onClick={() => onDismiss(toast.id)}
+      >
         <X size={14} />
       </button>
     </div>

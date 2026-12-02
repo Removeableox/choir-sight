@@ -82,41 +82,50 @@ export function classifyMicError(err: unknown): {
   kind: 'denied' | 'no-device' | 'unsupported' | 'insecure' | 'error'
   message: string
 } {
-  if (!isSecureMicContext()) {
+  const name = err instanceof Error ? err.name : ''
+  const message = err instanceof Error ? err.message : ''
+
+  // Classify the thrown error first (getUserMedia already ran — API exists).
+  // DOMException and plain Error (e.g. Playwright mocks) both carry these names.
+  if (
+    name === 'NotAllowedError' ||
+    name === 'PermissionDeniedError' ||
+    /permission\s*denied/i.test(message)
+  ) {
+    return {
+      kind: 'denied',
+      message: 'Microphone access was denied. Use the steps below to re-enable it, then try again.',
+    }
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return {
+      kind: 'no-device',
+      message: 'No microphone was found. Plug in a mic or check system sound settings, then try again.',
+    }
+  }
+  if (name === 'NotReadableError' || name === 'AbortError') {
+    return {
+      kind: 'error',
+      message: 'The microphone is busy or unavailable. Close other apps using it, then try again.',
+    }
+  }
+
+  if (!isSecureMicContext() || /insecure/i.test(message)) {
     return {
       kind: 'insecure',
       message:
         'Microphone needs a secure context (https:// or localhost). Open the hosted app instead of an insecure http:// link.',
     }
   }
-  if (!isMicApiSupported()) {
+  if (!isMicApiSupported() || /unsupported/i.test(message)) {
     return {
       kind: 'unsupported',
       message: 'This browser cannot access the microphone. Try the latest Safari, Chrome, or Firefox.',
     }
   }
-  if (err instanceof DOMException) {
-    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-      return {
-        kind: 'denied',
-        message: 'Microphone access was denied. Use the steps below to re-enable it, then try again.',
-      }
-    }
-    if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-      return {
-        kind: 'no-device',
-        message: 'No microphone was found. Plug in a mic or check system sound settings, then try again.',
-      }
-    }
-    if (err.name === 'NotReadableError' || err.name === 'AbortError') {
-      return {
-        kind: 'error',
-        message: 'The microphone is busy or unavailable. Close other apps using it, then try again.',
-      }
-    }
-  }
+
   return {
     kind: 'error',
-    message: err instanceof Error ? err.message : 'Could not access the microphone.',
+    message: message || 'Could not access the microphone.',
   }
 }

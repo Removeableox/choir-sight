@@ -5,7 +5,7 @@ export const CAMPAIGN_LEVELS: LevelConfig[] = [
     id: 1,
     slug: 'c-major-anchor',
     title: 'C Major Anchor',
-    blurb: 'Single notes in C Major — comfortable core range',
+    blurb: 'Single notes in C Major, core range',
     difficulty: 1,
     cards: 5,
     mode: 'single',

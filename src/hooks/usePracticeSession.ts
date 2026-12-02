@@ -78,6 +78,8 @@ declare global {
       setPart: (id: PartId) => void
       /** Force mic-denied UI for Playwright. */
       simulateMicDenied: () => void
+      /** Queue a trophy toast (play-slot); immediate skips the mid-practice defer. */
+      forceTrophy?: (id?: string, opts?: { immediate?: boolean }) => void
       getState: () => {
         target: string
         detectedName: string | null

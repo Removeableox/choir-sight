@@ -53,11 +53,19 @@ export default function App() {
   const trophyQueue = useRef<string[]>([])
   const trophyShowing = useRef(false)
   const trophyPauseRef = useRef(false)
+  const viewRef = useRef(game.view)
+  const playEnteredAtRef = useRef(0)
+  const trophyDeferTimerRef = useRef<number | null>(null)
   const keyModeRef = useRef<{ keyId: KeyId; mode: ModeId }>({
     keyId: 'C',
     mode: 'single',
   })
   const prevMidiRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    viewRef.current = game.view
+    if (game.view === 'play') playEnteredAtRef.current = Date.now()
+  }, [game.view])
 
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
     setToasts((t) => [...t, { id: `${Date.now()}-${Math.random()}`, text, tone }])
@@ -65,22 +73,39 @@ export default function App() {
 
   const pumpTrophyQueue = useCallback(() => {
     if (trophyShowing.current) return
-    // Hold unlock feedback while Stats / results / modals are open so toasts
-    // never cover charts, Where time went, Reset, or sign-in fields.
+    // Hold unlock feedback while Stats / results / modals / sheet upload are open
+    // so toasts never cover charts, Reset, sign-in, or the score upload heading.
     if (trophyPauseRef.current) return
+    // Defer mid-practice unlocks for a few seconds so Enable mic stays on-screen.
+    if (viewRef.current === 'play' && Date.now() - playEnteredAtRef.current < 7000) {
+      if (trophyDeferTimerRef.current != null) window.clearTimeout(trophyDeferTimerRef.current)
+      trophyDeferTimerRef.current = window.setTimeout(() => {
+        trophyDeferTimerRef.current = null
+        pumpTrophyQueue()
+      }, 7000 - (Date.now() - playEnteredAtRef.current) + 50)
+      return
+    }
     const next = trophyQueue.current.shift()
     if (!next) return
     trophyShowing.current = true
     const def = achievementById(next)
     const title = def?.title ?? 'Trophy'
-    const flavour = def?.flavour ? ` — ${def.flavour}` : ''
+    const compact = viewRef.current === 'play'
+    const flavour = !compact && def?.flavour ? ` — ${def.flavour}` : ''
     const id = `trophy-${next}-${Date.now()}`
-    setToasts((t) => [...t, { id, text: `Trophy unlocked: ${title}${flavour}`, tone: 'trophy' }])
+    // Play-slot toasts stay one short line so Enable mic stays on-screen.
+    const text = compact ? `Trophy: ${title}` : `Trophy unlocked: ${title}${flavour}`
+    setToasts((t) => {
+      const withoutOldPlayTrophies = compact
+        ? t.filter((x) => x.tone !== 'trophy')
+        : t
+      return [...withoutOldPlayTrophies, { id, text, tone: 'trophy' as const }]
+    })
     window.setTimeout(() => {
       setToasts((t) => t.filter((x) => x.id !== id))
       trophyShowing.current = false
       pumpTrophyQueue()
-    }, 3200)
+    }, compact ? 2200 : 3200)
   }, [])
 
   const enqueueTrophies = useCallback(
@@ -177,6 +202,26 @@ export default function App() {
   })
 
   keyModeRef.current = { keyId: practice.keyId, mode: practice.mode }
+
+  // Playwright / capture: force a compact play-slot trophy (or skip defer).
+  useEffect(() => {
+    const forceTrophy = (id = 'first_lock', opts?: { immediate?: boolean }) => {
+      if (opts?.immediate) playEnteredAtRef.current = 0
+      enqueueTrophies([id])
+    }
+    ;(window as Window & { __choirSightForceTrophy?: typeof forceTrophy }).__choirSightForceTrophy =
+      forceTrophy
+    const attach = () => {
+      if (window.__choirSightDemo) window.__choirSightDemo.forceTrophy = forceTrophy
+    }
+    attach()
+    const id = window.setInterval(attach, 200)
+    return () => {
+      window.clearInterval(id)
+      delete (window as Window & { __choirSightForceTrophy?: unknown }).__choirSightForceTrophy
+      if (window.__choirSightDemo) delete window.__choirSightDemo.forceTrophy
+    }
+  }, [enqueueTrophies, game.view])
 
   useEffect(() => {
     if (game.view === 'play' && game.run) {
@@ -346,7 +391,27 @@ export default function App() {
     window.setTimeout(() => practice.nextCard(), 50)
   }, [game, practice])
 
+  const [weakSpotsBlocked, setWeakSpotsBlocked] = useState(false)
+  const [offlineBanner, setOfflineBanner] = useState(false)
+
+  useEffect(() => {
+    const sync = () => setOfflineBanner(!navigator.onLine)
+    sync()
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
+  }, [])
+
   const startWeakSpots = useCallback(() => {
+    // Need enough lock history before Adaptive Weak Spots is meaningful.
+    if (game.progress.totalLocks < 8) {
+      setWeakSpotsBlocked(true)
+      return
+    }
+    setWeakSpotsBlocked(false)
     const pool = weakSpotDrillMidis(auth.mastery, game.progress.preferredPart, 10)
     game.startWeakSpots()
     practice.applyConfig({
@@ -436,13 +501,16 @@ export default function App() {
     helpTab != null ||
     game.settingsOpen ||
     showOnboarding ||
+    weakSpotsBlocked ||
     game.view === 'stats' ||
-    game.view === 'results'
+    game.view === 'results' ||
+    game.view === 'sheet'
 
   useEffect(() => {
     trophyPauseRef.current = modalBlockingToasts
     if (modalBlockingToasts) {
-      // Pull trophy toasts off Stats / modals / results so they can't cover UI.
+      // Pull trophy toasts off Stats / modals / results / sheet upload so they
+      // can't cover charts, Reset, sign-in, or the score upload heading.
       setToasts((t) => t.filter((x) => x.tone !== 'trophy'))
       trophyShowing.current = false
     } else {
@@ -534,7 +602,71 @@ export default function App() {
       data-testid="game-shell"
       data-toast-context={game.view === 'play' ? 'play' : game.view === 'stats' ? 'stats' : 'home'}
     >
+      {offlineBanner && (
+        <div className="offline-banner" role="status" data-testid="offline-banner">
+          You’re offline. Progress on this device stays saved — reconnect to load a fresh app shell.
+        </div>
+      )}
       <ToastStack toasts={floatingToasts} onDismiss={dismissToast} />
+
+      {weakSpotsBlocked && (
+        <div
+          className="modal-backdrop"
+          data-testid="weak-spots-empty"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setWeakSpotsBlocked(false)
+          }}
+        >
+          <div
+            className="modal-card panel-game"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Weak Spots needs more locks"
+          >
+            <div className="modal-head">
+              <h2>Need a few locks first</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Close"
+                onClick={() => setWeakSpotsBlocked(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="drawer-body">
+              <p>
+                Weak Spots builds an 8-card drill from notes you’ve already locked. Sing a handful of
+                cards in Free Practice or Daily, then come back.
+              </p>
+              <div className="onboard-actions" style={{ marginTop: '0.75rem' }}>
+                <button
+                  type="button"
+                  className="btn-game primary"
+                  data-testid="weak-empty-free"
+                  onClick={() => {
+                    setWeakSpotsBlocked(false)
+                    startFree()
+                  }}
+                >
+                  Free Practice
+                </button>
+                <button
+                  type="button"
+                  className="btn-game"
+                  data-testid="weak-empty-daily"
+                  onClick={() => {
+                    setWeakSpotsBlocked(false)
+                    startDaily()
+                  }}
+                >
+                  Daily
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showOnboarding && (
         <Onboarding
@@ -816,7 +948,11 @@ export default function App() {
                   />
                   {practice.octaveSlip && !practice.locked && (
                     <div className="octave-guard" data-testid="octave-guard">
-                      Octave Guard — combo reset
+                      {practice.coaching?.toLowerCase().includes('too high')
+                        ? 'Too high — drop an octave'
+                        : practice.coaching?.toLowerCase().includes('too low')
+                          ? 'Too low — raise an octave'
+                          : 'Wrong octave — raise or drop to the written note'}
                     </div>
                   )}
                 </>
