@@ -8,6 +8,7 @@ import {
   Info,
   Lock,
   Map,
+  MoveVertical,
   Play,
   ScanLine,
   Settings,
@@ -40,6 +41,7 @@ interface HomeViewProps {
   onStartLevel: (id: number) => void
   onDaily: () => void
   onFree: () => void
+  onLines?: () => void
   onSheet?: () => void
   onWeakSpots?: () => void
   onStats?: () => void
@@ -62,6 +64,7 @@ export function HomeView({
   onStartLevel,
   onDaily,
   onFree,
+  onLines,
   onSheet,
   onWeakSpots,
   onStats,
@@ -208,6 +211,16 @@ export function HomeView({
           meta={formatPracticeDuration(todayMs) + ' today'}
           onOpen={onFree}
         />
+        {onLines && (
+          <GalleryCard
+            testId="steps-jumps"
+            icon={<MoveVertical size={22} />}
+            title="Steps & jumps"
+            blurb="Short lines — lock each note as you move"
+            meta="3–5 notes"
+            onOpen={onLines}
+          />
+        )}
         {onSheet && (
           <GalleryCard
             testId="sing-from-score"

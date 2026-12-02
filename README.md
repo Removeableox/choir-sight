@@ -40,6 +40,7 @@ Progress stays in this browser’s `localStorage` until you sign in (Settings �
 - **Free Practice** — sandbox (Settings → key / mode / distractor / Adaptive)
 - **Weak Spots** — 8-card drill from your weakest pitches (works for guests too)
 - **Sing from a score** — upload a photo or PDF of an SATB page; practice note-by-note or in time with piano. Time counts toward your daily goal and shows under Stats → Where time went. Unclear pages are rejected (no half-read guesses).
+- **Steps & jumps** — short flash-card lines (3–5 notes) for practicing steps and leaps. Lock each written note in the right octave; tap Steps / Mixed / Jumps to lean the line. Works with the choir distractor.
 
 ### Score reader (on-device)
 

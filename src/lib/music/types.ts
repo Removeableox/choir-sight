@@ -2,7 +2,7 @@ export type PartId = 'bass' | 'tenor' | 'alto' | 'soprano'
 
 export type ClefId = 'bass' | 'treble' | 'treble8vb'
 
-export type ModeId = 'single' | 'phrase'
+export type ModeId = 'single' | 'phrase' | 'line'
 
 export type KeyId =
   | 'C'

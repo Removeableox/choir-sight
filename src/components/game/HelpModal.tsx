@@ -74,6 +74,14 @@ export function HelpModal({ onClose, onReplayOnboarding, tab = 'help' }: HelpMod
                 </p>
               </section>
               <section>
+                <h3>Steps & jumps</h3>
+                <p>
+                  Short flash-card lines on the staff. Lock each written note in the right octave,
+                  then move to the next. Tap Steps, Mixed, or Jumps to lean the line — the choir
+                  distractor still harmonizes when it’s on.
+                </p>
+              </section>
+              <section>
                 <h3>Choir mode</h3>
                 <p>
                   The distractor plays the other three SATB parts while yours is muted. Headphones

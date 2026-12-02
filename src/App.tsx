@@ -30,6 +30,11 @@ import { playPitchHint } from './lib/audio/synth'
 import { recordAttempt, weakSpotDrillMidis } from './lib/mastery/engine'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
 import { pitchFromMidi } from './lib/music/pitch'
+import {
+  leanLabel,
+  motionLabel,
+  type MotionLean,
+} from './lib/music/singableLine'
 import type { KeyId, ModeId, PartId } from './lib/music/types'
 import {
   distractorMidisAt,
@@ -141,10 +146,8 @@ export default function App() {
 
   const practice = usePracticeSession({
     autoAdvance: false,
-    onCardComplete: (info) => {
-      pendingAdvance.current = true
-      sheetLockedThisCardRef.current = true
-      clearSheetMelodyTimer()
+    onNoteLock: (info) => {
+      // Every locked note (including mid-line) feeds Weak Spots / interval mastery.
       const target = practice.activeTarget
       const sample = {
         part: practice.partId,
@@ -158,13 +161,21 @@ export default function App() {
         result: info.octaveSlip ? 'slip' : info.assisted ? 'assisted' : 'locked',
         mode: game.run?.mode ?? 'free',
         choirOn: practice.distractor,
-        phrasePosition: practice.mode === 'phrase' ? practice.phraseIndex : null,
+        phrasePosition:
+          practice.mode === 'phrase' || practice.mode === 'line'
+            ? info.phrasePosition
+            : null,
         prevMidi: prevMidiRef.current,
         ts: Date.now(),
       }
       auth.setMastery((m) => recordAttempt(m, sample))
       auth.queueAttempt(sample)
       prevMidiRef.current = target.midi
+    },
+    onCardComplete: (info) => {
+      pendingAdvance.current = true
+      sheetLockedThisCardRef.current = true
+      clearSheetMelodyTimer()
       game.handleCardComplete(info, keyModeRef.current.keyId, keyModeRef.current.mode)
     },
   })
@@ -230,6 +241,18 @@ export default function App() {
         forcePool: pool,
         adaptive: true,
       })
+    } else if (game.run.mode === 'lines') {
+      // Grow from 3 → 5 notes across the 8-card run.
+      const len = (idx < 3 ? 3 : idx < 6 ? 4 : 5) as 3 | 4 | 5
+      prevMidiRef.current = null
+      practice.applyConfig({
+        partId: game.progress.preferredPart,
+        mode: 'line',
+        lineLength: len,
+        chromatic: false,
+        forcePool: null,
+        adaptive: true,
+      })
     } else if (game.run.mode === 'sheet') {
       const note = sheetNotesRef.current[idx]
       const plan = sheetPlanRef.current
@@ -268,7 +291,8 @@ export default function App() {
       if (practice.pauseAdvance) return
       // Sheet targets come from forcePool on cardIndex; avoiding the prior midi
       // would replace the written note with a random pitch in range.
-      if (game.run.mode === 'sheet') {
+      // Lines rebuild from cardIndex (length grows) — skip nextCard avoid race.
+      if (game.run.mode === 'sheet' || game.run.mode === 'lines') {
         return () => clearSheetMelodyTimer()
       }
       const t = window.setTimeout(() => practice.nextCard(), 280)
@@ -331,6 +355,34 @@ export default function App() {
     })
     window.setTimeout(() => practice.nextCard(), 50)
   }, [game, practice, auth.mastery])
+
+  const startLines = useCallback(() => {
+    game.setRunMeta({
+      headline: 'Steps & jumps',
+      subline: 'Short lines · lock each note as you move',
+    })
+    game.startLines()
+    practice.applyConfig({
+      partId: game.progress.preferredPart,
+      keyId: 'C',
+      mode: 'line',
+      lineLength: 3,
+      motionLean: 'mixed',
+      chromatic: false,
+      distractor: false,
+      forcePool: null,
+      adaptive: true,
+    })
+    // No nextCard here — a stale single-mode nextCard would clear the phrase.
+    // applyConfig + the cardIndex effect rebuild the short line.
+  }, [game, practice])
+
+  const setLinesLean = useCallback(
+    (lean: MotionLean) => {
+      practice.applyConfig({ motionLean: lean })
+    },
+    [practice],
+  )
 
   const startSheetPractice = useCallback(
     (plan: SheetPracticePlan) => {
@@ -412,10 +464,13 @@ export default function App() {
     }
   })()
 
+  const multiNoteStaff =
+    (practice.mode === 'phrase' || practice.mode === 'line') && practice.phrase.length > 0
+
   const staffPitches =
     sheetPhraseWindow
       ? sheetPhraseWindow.pitches
-      : practice.mode === 'phrase' && practice.phrase.length > 0
+      : multiNoteStaff
         ? practice.phrase.map((n) => n.pitch)
         : [practice.currentPitch]
 
@@ -426,7 +481,7 @@ export default function App() {
           return practice.locked ? ('locked' as const) : ('active' as const)
         return 'none' as const
       })
-    : practice.mode === 'phrase'
+    : multiNoteStaff
       ? staffPitches.map((_, i) => {
           if (i < practice.phraseIndex) return 'locked' as const
           if (i === practice.phraseIndex)
@@ -436,12 +491,16 @@ export default function App() {
       : [practice.locked ? ('locked' as const) : ('active' as const)]
 
   const staffLayout =
-    sheetPhraseWindow || practice.mode === 'phrase' ? 'phrase' : 'single'
+    sheetPhraseWindow || multiNoteStaff ? 'phrase' : 'single'
   const staffActiveIndex = sheetPhraseWindow
     ? sheetPhraseWindow.activeLocal
-    : practice.mode === 'phrase'
+    : multiNoteStaff
       ? practice.phraseIndex
       : 0
+  const lineMotionText =
+    practice.mode === 'line' && practice.phrase.length > 1
+      ? motionLabel(practice.phrase)
+      : null
   const showChordChip =
     practice.distractor &&
     practice.showChordLabel &&
@@ -496,6 +555,7 @@ export default function App() {
             onStartLevel={startLevel}
             onDaily={startDaily}
             onFree={startFree}
+            onLines={startLines}
             onSheet={game.goSheet}
             onWeakSpots={startWeakSpots}
             onStats={game.goStats}
@@ -591,19 +651,23 @@ export default function App() {
               <span>
                 {game.run.mode === 'weakspots'
                   ? 'Weak Spots · '
-                  : game.run.mode === 'sheet'
-                    ? sheetPlanRef.current?.mode === 'melody'
-                      ? 'Melody · '
-                      : 'Note · '
-                    : ''}
+                  : game.run.mode === 'lines'
+                    ? 'Steps & jumps · '
+                    : game.run.mode === 'sheet'
+                      ? sheetPlanRef.current?.mode === 'melody'
+                        ? 'Melody · '
+                        : 'Note · '
+                      : ''}
                 {game.run.mode === 'sheet'
                   ? `${Math.min(game.run.cardIndex + 1, game.run.cardCount)}/${game.run.cardCount}`
                   : practice.resolvedKey.label}
-                {practice.mode === 'phrase' &&
+                {(practice.mode === 'phrase' || practice.mode === 'line') &&
                   game.run.mode !== 'sheet' &&
                   ` · note ${Math.min(practice.phraseIndex + 1, staffPitches.length)}/${staffPitches.length}`}
                 {sheetMelodyFollow ? ' · follow along' : ''}
-                {practice.adaptive && game.run.mode !== 'sheet' ? ' · Adaptive' : ''}
+                {practice.adaptive && game.run.mode !== 'sheet' && game.run.mode !== 'lines'
+                  ? ' · Adaptive'
+                  : ''}
               </span>
               {showChordChip && (
                 <span className="chord-chip" data-testid="chord-label">
@@ -611,6 +675,36 @@ export default function App() {
                 </span>
               )}
             </div>
+            {game.run.mode === 'lines' && (
+              <div className="line-lean-row" data-testid="line-lean" role="group" aria-label="Line shape">
+                {(
+                  [
+                    ['steps', 'Steps'],
+                    ['mixed', 'Mixed'],
+                    ['jumps', 'Jumps'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={
+                      practice.motionLean === id ? 'line-lean-chip on' : 'line-lean-chip'
+                    }
+                    data-testid={`line-lean-${id}`}
+                    aria-pressed={practice.motionLean === id}
+                    onClick={() => setLinesLean(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <span className="line-lean-hint">{leanLabel(practice.motionLean)}</span>
+              </div>
+            )}
+            {lineMotionText && (
+              <p className="line-motion-label" data-testid="line-motion-label">
+                {lineMotionText}
+              </p>
+            )}
             <StaffNotation
               pitches={staffPitches}
               clef={part.clef}
@@ -650,6 +744,7 @@ export default function App() {
                   <Redo2 size={16} /> Phrase
                 </button>
               )}
+              {/* Line mode: Hint already plays the whole short line — no second audio control. */}
               {practice.distractor && (
                 <button
                   type="button"
@@ -742,6 +837,8 @@ export default function App() {
                 startDaily()
               } else if (game.summary?.mode === 'weakspots') {
                 startWeakSpots()
+              } else if (game.summary?.mode === 'lines') {
+                startLines()
               } else if (game.summary?.mode === 'sheet' && sheetPlanRef.current) {
                 startSheetPractice(sheetPlanRef.current)
               } else if (game.summary?.mode === 'sheet') {

@@ -13,6 +13,10 @@ import { generatePhrase, generateSingleNote } from '../lib/music/generator'
 import { harmonizeNote, harmonizePhrase } from '../lib/music/harmony'
 import { prefersFlats, resolveKey } from '../lib/music/keys'
 import {
+  generateSingableLine,
+  type MotionLean,
+} from '../lib/music/singableLine'
+import {
   LOCK_CENTS_TOLERANCE,
   LOCK_HOLD_MS,
   holdProgress as calcHoldProgress,
@@ -96,16 +100,30 @@ export interface CardCompleteInfo {
   octaveSlip: boolean
 }
 
+export interface NoteLockInfo {
+  lockMs: number
+  assisted: boolean
+  octaveSlip: boolean
+  /** Index within the short line / phrase (0-based). */
+  phrasePosition: number
+  /** True when this lock finishes the card. */
+  cardComplete: boolean
+}
+
 export interface PracticeSessionOptions {
   /** When false, card completion does not auto-advance (game layer controls pacing). */
   autoAdvance?: boolean
   onCardComplete?: (info: CardCompleteInfo) => void
+  /** Fires on every note lock (including mid-line) for mastery / Weak Spots. */
+  onNoteLock?: (info: NoteLockInfo) => void
 }
 
 export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const autoAdvance = options.autoAdvance !== false
   const onCardCompleteRef = useRef(options.onCardComplete)
   onCardCompleteRef.current = options.onCardComplete
+  const onNoteLockRef = useRef(options.onNoteLock)
+  onNoteLockRef.current = options.onNoteLock
 
   const [partId, setPartId] = useState<PartId>('soprano')
   const [keyId, setKeyId] = useState<KeyId>('C')
@@ -113,6 +131,8 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const [mode, setMode] = useState<ModeId>('single')
   const [chromatic, setChromatic] = useState(false)
   const [phraseLength, setPhraseLength] = useState<4 | 6>(4)
+  const [lineLength, setLineLength] = useState<3 | 4 | 5>(4)
+  const [motionLean, setMotionLean] = useState<MotionLean>('mixed')
   const [distractor, setDistractor] = useState(false)
   const [distractorVolume, setDistractorVolume] = useState(0.28)
   const [showChordLabel, setShowChordLabel] = useState(true)
@@ -161,18 +181,20 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const skipAutoTonicOnceRef = useRef(true)
   const demoOverrideRef = useRef<DemoPitchMode | null>(null)
 
+  const multiNote = mode === 'phrase' || mode === 'line'
+
   const activeTarget = useMemo(() => {
-    if (mode === 'phrase' && phrase.length > 0) {
+    if (multiNote && phrase.length > 0) {
       return phrase[Math.min(phraseIndex, phrase.length - 1)]!.pitch
     }
     return currentPitch
-  }, [mode, phrase, phraseIndex, currentPitch])
+  }, [multiNote, phrase, phraseIndex, currentPitch])
 
   const currentChord = useMemo(() => {
     if (!distractor || chords.length === 0) return null
-    if (mode === 'phrase') return chords[Math.min(phraseIndex, chords.length - 1)] ?? null
+    if (multiNote) return chords[Math.min(phraseIndex, chords.length - 1)] ?? null
     return chords[0] ?? null
-  }, [distractor, chords, mode, phraseIndex])
+  }, [distractor, chords, multiNote, phraseIndex])
 
   useEffect(() => {
     targetRef.current = activeTarget
@@ -199,7 +221,29 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
               return pickWeighted(candidates, weights)
             }
           : null
-      if (nextMode === 'phrase') {
+      if (nextMode === 'line') {
+        const preferIntervals = Object.values(masteryRef.current.byInterval)
+          .filter((c) => c.attempts >= 2 && c.mastery < 0.55)
+          .sort((a, b) => a.mastery - b.mastery)
+          .slice(0, 3)
+          .map((c) => c.semis)
+        const p = generateSingableLine(nextPart, nextKey, {
+          length: lineLength,
+          lean: motionLean,
+          preferIntervals: adaptive ? preferIntervals : undefined,
+          ...rangeOpts,
+        })
+        setPhrase(p)
+        setPhraseIndex(0)
+        setCurrentPitch(p[0]!.pitch)
+        setChords(
+          harmonizePhrase(
+            p.map((n) => n.pitch),
+            nextPart,
+            nextKey,
+          ),
+        )
+      } else if (nextMode === 'phrase') {
         const p = generatePhrase(nextPart, nextKey, { length: nextLen, ...rangeOpts })
         setPhrase(p)
         setPhraseIndex(0)
@@ -244,14 +288,22 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       cardStartRef.current = performance.now()
       demoOverrideRef.current = null
     },
-    [chromatic, userRangeMinMidi, userRangeMaxMidi, adaptive, forcePool],
+    [
+      chromatic,
+      userRangeMinMidi,
+      userRangeMaxMidi,
+      adaptive,
+      forcePool,
+      lineLength,
+      motionLean,
+    ],
   )
 
   useEffect(() => {
     const key = keyId === 'random' ? resolveKey('random') : resolveKey(keyId)
     setResolvedKey(key)
     buildCard(partId, key, mode, phraseLength)
-  }, [partId, keyId, mode, phraseLength, chromatic, buildCard])
+  }, [partId, keyId, mode, phraseLength, lineLength, motionLean, chromatic, buildCard])
 
   const playKey = useCallback(async () => {
     audioUnlockedRef.current = true
@@ -280,6 +332,8 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       keyId?: KeyId
       mode?: ModeId
       phraseLength?: 4 | 6
+      lineLength?: 3 | 4 | 5
+      motionLean?: MotionLean
       chromatic?: boolean
       distractor?: boolean
       adaptive?: boolean
@@ -289,6 +343,8 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
       if (cfg.keyId) setKeyId(cfg.keyId)
       if (cfg.mode) setMode(cfg.mode)
       if (cfg.phraseLength) setPhraseLength(cfg.phraseLength)
+      if (cfg.lineLength) setLineLength(cfg.lineLength)
+      if (cfg.motionLean) setMotionLean(cfg.motionLean)
       if (cfg.chromatic !== undefined) setChromatic(cfg.chromatic)
       if (cfg.distractor !== undefined) setDistractor(cfg.distractor)
       if (cfg.adaptive !== undefined) setAdaptive(cfg.adaptive)
@@ -318,13 +374,22 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     const avg =
       lockTimesRef.current.reduce((a, b) => a + b, 0) / lockTimesRef.current.length
 
-    const isPhraseEnd = mode === 'phrase' && phraseIndex >= phrase.length - 1
+    const isMulti = mode === 'phrase' || mode === 'line'
+    const isPhraseEnd = isMulti && phraseIndex >= phrase.length - 1
     const isSingle = mode === 'single'
+    const lockMs = performance.now() - cardStartRef.current
+    const slipped = slippedThisNoteRef.current
+    const assisted = assistedThisCard
+
+    onNoteLockRef.current?.({
+      lockMs,
+      assisted,
+      octaveSlip: slipped,
+      phrasePosition: isMulti ? phraseIndex : 0,
+      cardComplete: isSingle || isPhraseEnd,
+    })
 
     if (isSingle || isPhraseEnd) {
-      const lockMs = performance.now() - cardStartRef.current
-      const slipped = slippedThisNoteRef.current
-      const assisted = assistedThisCard
       setStats((s) => ({
         completed: s.completed + 1,
         streak: slipped ? 0 : s.streak + 1,
@@ -491,7 +556,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const playHint = useCallback(async () => {
     audioUnlockedRef.current = true
     setAssistedThisCard(true)
-    if (mode === 'phrase' && phrase.length > 0) {
+    if ((mode === 'phrase' || mode === 'line') && phrase.length > 0) {
       await playPhraseHint(phrase.map((n) => n.pitch))
     } else {
       await playPitchHint(currentPitch)
@@ -507,7 +572,7 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
   const replayChoir = useCallback(async () => {
     if (!distractor || chords.length === 0) return
     audioUnlockedRef.current = true
-    if (mode === 'phrase') {
+    if (mode === 'phrase' || mode === 'line') {
       await playChoirPhrase(chords, partId, distractorVolume)
     } else if (chords[0]) {
       await playChoirChord(chords[0], partId, distractorVolume)
@@ -575,20 +640,26 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
           applyMatchSample(target.midi + 12)
           setLocked(false)
           setHoldMs(0)
-        } else {
-          setDetectedName(target.name)
-          setCentsOff(5)
-          setOctaveSlip(false)
-          setCoaching(null)
-          setHoldMs(LOCK_HOLD_MS)
-          setLocked(true)
+          holdStartRef.current = null
+          // Slip still counts as a card outcome when not mid-line.
+          if (!(mode === 'phrase' || mode === 'line') || phraseIndex >= phrase.length - 1) {
+            onCardCompleteRef.current?.({
+              lockMs: opts.lockMs ?? 2000,
+              assisted: !!opts.assisted,
+              octaveSlip: true,
+            })
+          }
+          return
         }
-        holdStartRef.current = null
-        onCardCompleteRef.current?.({
-          lockMs: opts.lockMs ?? 2000,
-          assisted: !!opts.assisted,
-          octaveSlip: slip,
-        })
+        // Drive the real lock path so mid-line notes advance phraseIndex.
+        holdStartRef.current = performance.now() - LOCK_HOLD_MS
+        setHoldMs(LOCK_HOLD_MS)
+        setDetectedName(target.name)
+        setCentsOff(5)
+        setOctaveSlip(false)
+        setCoaching(null)
+        setAssistedThisCard(!!opts.assisted || assistedThisCard)
+        void completeNote()
       },
       setCardPitch: (name: string) => {
         const pitch = pitchFromName(name)
@@ -634,7 +705,20 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     return () => {
       delete window.__choirSightDemo
     }
-  }, [applyMatchSample, detectedName, locked, octaveSlip, coaching, pauseAdvance, partId])
+  }, [
+    applyMatchSample,
+    completeNote,
+    detectedName,
+    locked,
+    octaveSlip,
+    coaching,
+    pauseAdvance,
+    partId,
+    mode,
+    phraseIndex,
+    phrase.length,
+    assistedThisCard,
+  ])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -677,6 +761,10 @@ export function usePracticeSession(options: PracticeSessionOptions = {}) {
     setChromatic,
     phraseLength,
     setPhraseLength,
+    lineLength,
+    setLineLength,
+    motionLean,
+    setMotionLean,
     distractor,
     setDistractor,
     distractorVolume,

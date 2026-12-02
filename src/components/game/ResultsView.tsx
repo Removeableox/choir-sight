@@ -29,14 +29,19 @@ export function ResultsView({
   const beforeBar = xpProgressInLevel(xpBefore)
   const [shareMsg, setShareMsg] = useState<string | null>(null)
   const isSheet = summary.mode === 'sheet'
+  const isLines = summary.mode === 'lines'
   const isCampaign = summary.mode === 'campaign'
   const title = isSheet
     ? summary.headline?.trim() || 'Sing from a score'
-    : summary.rankTitle
+    : isLines
+      ? summary.headline?.trim() || 'Steps & jumps'
+      : summary.rankTitle
   const bearing = isSheet
     ? summary.subline?.trim() ||
       `${summary.results.length} note${summary.results.length === 1 ? '' : 's'} · your part`
-    : summary.bearing
+    : isLines
+      ? summary.subline?.trim() || 'Short lines · lock each note as you move'
+      : summary.bearing
 
   const dailyText = () => {
     const grid = emojiResultGrid(summary.results)
@@ -112,8 +117,7 @@ export function ResultsView({
 
         <div className="results-notes" data-testid="results-notes">
           <p className="results-notes-label">
-            Each note
-            {isSheet ? ` · ${summary.results.length}` : ''}
+            {isSheet ? `Each note · ${summary.results.length}` : isLines ? 'Each line' : 'Each note'}
           </p>
           <div className="pip-row big" data-testid="results-pips">
             {summary.results.map((r, i) => (

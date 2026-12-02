@@ -69,6 +69,7 @@ export function GameHUD({
   const cardNum = Math.min(run.cardIndex + 1, run.cardCount)
   const showCards = run.mode !== 'free'
   const isSheet = run.mode === 'sheet'
+  const isLines = run.mode === 'lines'
   const sheetHeadline = (sheetTitle?.trim() || 'Sing from a score').trim()
   const sheetModeLabel = sheetMode === 'melody' ? 'Melody practice' : 'Note practice'
   const progressKind = isSheet
@@ -88,6 +89,15 @@ export function GameHUD({
               </span>
               <span className="hud-rank-title" data-testid="hud-sheet-title">
                 {sheetHeadline}
+              </span>
+            </>
+          ) : isLines ? (
+            <>
+              <span className="hud-level" data-testid="hud-lines-mode">
+                Short line
+              </span>
+              <span className="hud-rank-title" data-testid="hud-lines-title">
+                Steps & jumps
               </span>
             </>
           ) : (

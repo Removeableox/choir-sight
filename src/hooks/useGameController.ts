@@ -204,6 +204,20 @@ export function useGameController() {
     return nextRun
   }, [])
 
+  const startLines = useCallback(() => {
+    const nextRun = createRun({
+      mode: 'lines',
+      levelId: null,
+      seed: `lines-${Date.now()}`,
+      cardCount: 8,
+    })
+    setActiveLevel(null)
+    setRun(nextRun)
+    setSummary(null)
+    setView('play')
+    return nextRun
+  }, [])
+
   const goSheet = useCallback(() => {
     setView('sheet')
     setRun(null)
@@ -685,6 +699,7 @@ export function useGameController() {
     startDaily,
     startFree,
     startWeakSpots,
+    startLines,
     goSheet,
     startSheet,
     setRunMeta,

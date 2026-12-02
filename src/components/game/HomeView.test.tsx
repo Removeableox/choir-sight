@@ -60,14 +60,17 @@ function renderHome(
 }
 
 describe('HomeView action gallery', () => {
-  it('renders all 8 gallery cards and no stacked hub rows', () => {
-    renderHome()
+  it('renders gallery cards and no stacked hub rows', () => {
+    const onLines = vi.fn()
+    renderHome({ onLines, onSheet: vi.fn() })
     expect(screen.getByTestId('home-gallery')).toBeTruthy()
     expect(screen.queryByTestId('hub-rows')).toBeNull()
     expect(screen.queryByTestId('daily-goal-card')).toBeNull()
 
     for (const id of [
       'free-practice',
+      'steps-jumps',
+      'sing-from-score',
       'weak-spots',
       'open-stats',
       'open-trophies',
@@ -87,6 +90,7 @@ describe('HomeView action gallery', () => {
 
   it('navigates each gallery card to the right action', async () => {
     const user = userEvent.setup()
+    const onLines = vi.fn()
     const {
       onFree,
       onWeakSpots,
@@ -95,10 +99,13 @@ describe('HomeView action gallery', () => {
       onHelp,
       onAbout,
       onSettings,
-    } = renderHome()
+    } = renderHome({ onLines })
 
     await user.click(screen.getByTestId('free-practice'))
     expect(onFree).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByTestId('steps-jumps'))
+    expect(onLines).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByTestId('weak-spots'))
     expect(onWeakSpots).toHaveBeenCalledTimes(1)
