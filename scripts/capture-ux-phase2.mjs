@@ -31,7 +31,7 @@ function progressPayload(extra = {}) {
     rankId: 'clef',
     unlockedLevels: [1, 2, 3, 4],
     levelStars: { 1: 3, 2: 2, 3: 1 },
-    achievements: { bass_spot: true, first_lock: true, streak_3: true },
+    achievements: { bass_spot: true, 'first-lock': true, streak_3: true },
     achievementUnlockedAt: {},
     achievementProgress: {},
     dailyStreak: 4,
@@ -87,12 +87,10 @@ async function finishOnboarding(page) {
     await skip.click()
     return
   }
-  // Older path fallbacks
   for (const id of ['onboard-part-next', 'onboard-mic-next', 'onboard-finish', 'onboard-skip']) {
     const btn = page.getByTestId(id)
     if (await btn.count()) await btn.click().catch(() => {})
   }
-  // Walk through if still open
   for (let i = 0; i < 8; i++) {
     if ((await page.getByTestId('onboarding').count()) === 0) break
     const primary = page.locator('.onboard-actions .btn-game.primary').first()
@@ -102,7 +100,22 @@ async function finishOnboarding(page) {
   }
 }
 
+async function resetScroll(page) {
+  await page.evaluate(() => {
+    window.scrollTo(0, 0)
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+  })
+}
+
+async function assertScrollTop(page, label) {
+  await resetScroll(page)
+  const y = await page.evaluate(() => window.scrollY || document.documentElement.scrollTop || 0)
+  if (y !== 0) throw new Error(`${label}: scrollY=${y} (must be 0)`)
+}
+
 async function shot(page, name) {
+  await assertScrollTop(page, name)
   const path = join(tmp, name)
   await page.screenshot({ path, fullPage: false })
   copyFileSync(path, join(out, name))
@@ -110,17 +123,79 @@ async function shot(page, name) {
   return path
 }
 
+async function assertStaff(page, label) {
+  await page.waitForFunction(
+    () => {
+      const host = document.querySelector('[data-testid="staff-host"]')
+      if (!host) return false
+      const clef = host.querySelector('.vf-clef')
+      const head = host.querySelector('.vf-notehead')
+      const stave = host.querySelector('.vf-stave')
+      return !!(clef && head && stave)
+    },
+    { timeout: 15_000 },
+  )
+  const info = await page.evaluate(() => {
+    const host = document.querySelector('[data-testid="staff-host"]')
+    return {
+      clef: !!host?.querySelector('.vf-clef'),
+      notehead: !!host?.querySelector('.vf-notehead'),
+      stave: !!host?.querySelector('.vf-stave'),
+      svg: !!host?.querySelector('svg'),
+      htmlLen: host?.innerHTML?.length ?? 0,
+    }
+  })
+  console.log(label, 'staff', info)
+  if (!info.clef || !info.notehead || !info.stave || !info.svg) {
+    throw new Error(`${label}: staff missing clef/note (${JSON.stringify(info)})`)
+  }
+  if (info.htmlLen < 200) throw new Error(`${label}: staff SVG too empty (${info.htmlLen})`)
+}
+
 async function assertEnableInView(page, label) {
-  const mic = page.getByTestId('enable-mic')
-  await mic.waitFor({ timeout: 10_000 })
-  const box = await mic.boundingBox()
+  await assertScrollTop(page, label)
+  // Read geometry without scrolling the button into view.
+  const box = await page.getByTestId('enable-mic').evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { y: r.y, height: r.height, bottom: r.bottom }
+  })
   const vp = page.viewportSize()
   if (!box || !vp) throw new Error(`${label}: no mic box`)
-  const bottom = box.y + box.height
-  if (box.y < 0 || bottom > vp.height + 2) {
-    throw new Error(`${label}: Enable not in first viewport y=${box.y} bottom=${bottom} vh=${vp.height}`)
+  if (box.y < 0 || box.bottom > vp.height + 2) {
+    throw new Error(
+      `${label}: Enable not in first viewport at scrollY=0 y=${box.y} bottom=${box.bottom} vh=${vp.height}`,
+    )
   }
-  console.log(label, 'enable in view', { y: box.y, bottom, vh: vp.height })
+  // Mode title / HUD top must still be on-screen (not scrolled mid-HUD).
+  const hudTop = await page.locator('.game-hud').evaluate((el) => el.getBoundingClientRect().y)
+  if (hudTop < -4) throw new Error(`${label}: HUD clipped (y=${hudTop}) — page was scrolled`)
+  console.log(label, 'enable in view', { ...box, vh: vp.height, hudTop })
+}
+
+async function assertDeniedFullyInView(page, label) {
+  await assertScrollTop(page, label)
+  await assertStaff(page, `${label}-staff`)
+  const retry = page.getByTestId('enable-mic-retry')
+  await retry.waitFor({ timeout: 5_000 })
+  const steps = page.getByTestId('mic-denied-steps')
+  await steps.waitFor()
+  const vp = page.viewportSize()
+  const retryBox = await retry.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { y: r.y, bottom: r.bottom }
+  })
+  const stepsBox = await steps.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { y: r.y, bottom: r.bottom }
+  })
+  if (!vp) throw new Error(`${label}: no viewport`)
+  if (stepsBox.y < 0 || stepsBox.bottom > vp.height + 2) {
+    throw new Error(`${label}: denied steps not fully in view ${JSON.stringify(stepsBox)} vh=${vp.height}`)
+  }
+  if (retryBox.y < 0 || retryBox.bottom > vp.height + 2) {
+    throw new Error(`${label}: Try again not fully in view ${JSON.stringify(retryBox)} vh=${vp.height}`)
+  }
+  console.log(label, 'denied fold ok', { stepsBox, retryBox, vh: vp.height })
 }
 
 async function assertHudOneRow(page, label) {
@@ -128,7 +203,12 @@ async function assertHudOneRow(page, label) {
   const kids = await icons.locator('button').evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect()
-      return { y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), label: el.getAttribute('aria-label') }
+      return {
+        y: Math.round(r.y),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        label: el.getAttribute('aria-label'),
+      }
     }),
   )
   const settings = kids.find((k) => /settings/i.test(k.label || ''))
@@ -136,14 +216,18 @@ async function assertHudOneRow(page, label) {
   if (!settings || !home) throw new Error(`${label}: missing hud buttons`)
   if (Math.abs(settings.y - home.y) > 8) throw new Error(`${label}: settings wrapped`)
   for (const k of kids) {
-    if (k.w < 44 || k.h < 44) {
-      // part pill may be wider; icon buttons must be ≥44
-      if (/home|map|troph|mute|settings/i.test(k.label || '') && (k.w < 44 || k.h < 44)) {
-        throw new Error(`${label}: ${k.label} under 44 (${k.w}x${k.h})`)
-      }
+    if (/home|map|troph|mute|settings/i.test(k.label || '') && (k.w < 44 || k.h < 44)) {
+      throw new Error(`${label}: ${k.label} under 44 (${k.w}x${k.h})`)
     }
   }
   console.log(label, 'hud ok', kids.length)
+}
+
+async function enterPlay(page) {
+  await page.getByTestId('play-view').waitFor()
+  await resetScroll(page)
+  await assertStaff(page, 'enter-play')
+  await resetScroll(page)
 }
 
 async function runPhone(browser, name, progress) {
@@ -160,7 +244,6 @@ async function runPhone(browser, name, progress) {
   }
   await page.getByTestId('home-view').waitFor({ timeout: 20_000 })
 
-  // Campaign L1 blurb readable
   const l1 = page.locator('.level-tile').first()
   if (await l1.count()) {
     await shot(page, `${name}-00-home-campaign.png`)
@@ -170,7 +253,6 @@ async function runPhone(browser, name, progress) {
     }
   }
 
-  // Weak spots gate for low locks
   if ((progress?.totalLocks ?? 0) < 8) {
     await page.getByTestId('weak-spots').click()
     await page.getByTestId('weak-spots-empty').waitFor({ timeout: 5_000 })
@@ -179,12 +261,11 @@ async function runPhone(browser, name, progress) {
   } else {
     await page.getByTestId('free-practice').click()
   }
-  await page.getByTestId('play-view').waitFor()
+  await enterPlay(page)
   await assertHudOneRow(page, `${name}-hud`)
   await assertEnableInView(page, `${name}-enable-no-toast`)
   await shot(page, `${name}-20-free-idle.png`)
 
-  // Compact trophy toast — Enable must stay in the first viewport
   await page.waitForFunction(
     () =>
       typeof window.__choirSightForceTrophy === 'function' ||
@@ -193,16 +274,32 @@ async function runPhone(browser, name, progress) {
   )
   await page.evaluate(() => {
     const fn = window.__choirSightForceTrophy || window.__choirSightDemo?.forceTrophy
-    fn?.('first_lock', { immediate: true })
+    fn?.('first-lock', { immediate: true })
   })
   await page.waitForSelector('.toast-stack--play-slot .toast', { timeout: 5_000 })
+  const toastText = ((await page.locator('.toast-stack--play-slot .toast').textContent()) || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!/^Trophy:\s+.+/i.test(toastText) || /^Trophy:\s*Trophy\s*$/i.test(toastText)) {
+    throw new Error(`${name}: expected a real trophy title, got "${toastText}"`)
+  }
+  if (!/First Lock/i.test(toastText)) {
+    throw new Error(`${name}: expected First Lock from forceTrophy('first-lock'), got "${toastText}"`)
+  }
+  console.log(name, 'trophy toast', toastText)
   await assertEnableInView(page, `${name}-enable-with-toast`)
   await shot(page, `${name}-21-free-with-toast.png`)
 
-  // Staff stable on mic enable
+  // Dismiss trophy before the mic-enable jump check so toast teardown is not a false fail.
+  await page.locator('.toast-stack--play-slot .toast-dismiss').click({ timeout: 2_000 }).catch(() => {})
+  await page.waitForSelector('.toast-stack--play-slot .toast', { state: 'detached', timeout: 3_000 }).catch(() => {})
+  await resetScroll(page)
+  await page.waitForTimeout(150)
+
   const before = await page.locator('[data-testid="staff-panel"]').boundingBox()
   await page.evaluate(() => window.__choirSightDemo?.enableMicUi?.())
   await page.waitForTimeout(400)
+  await assertStaff(page, `${name}-mic-on`)
   const after = await page.locator('[data-testid="staff-panel"]').boundingBox()
   if (before && after) {
     const dy = Math.abs(after.y - before.y)
@@ -211,40 +308,39 @@ async function runPhone(browser, name, progress) {
   }
   await shot(page, `${name}-22-mic-on.png`)
 
-  // Octave high fixture
   await page.evaluate(() => window.__choirSightDemo?.setPitch?.('octaveHigh'))
-  await page.waitForTimeout(300)
-  const guard = page.getByTestId('octave-guard')
-  await guard.waitFor({ timeout: 5_000 })
-  const gText = (await guard.textContent()) || ''
-  if (!/too high|drop an octave/i.test(gText)) throw new Error(`${name}: bad octave banner: ${gText}`)
+  await page.getByTestId('octave-coaching').waitFor({ timeout: 5_000 })
+  if ((await page.getByTestId('octave-guard').count()) > 0) {
+    throw new Error(`${name}: redundant octave-guard still present`)
+  }
+  const coaching = (await page.getByTestId('octave-coaching').textContent()) || ''
+  if (!/too high|Drop an octave|drop an octave/i.test(coaching)) {
+    throw new Error(`${name}: bad octave coaching: ${coaching}`)
+  }
   await shot(page, `${name}-30-octave-high.png`)
 
-  // Steps & jumps readable
+  // Mic denied on free practice (tighter chrome) — steps + Try again at scrollY=0
+  await page.evaluate(() => window.__choirSightDemo?.simulateMicDenied?.())
+  await page.getByTestId('mic-denied').waitFor()
+  await assertDeniedFullyInView(page, `${name}-denied-free`)
+  await shot(page, `${name}-50-mic-denied.png`)
+
   await page.getByRole('button', { name: /^Home$/i }).click()
   await page.getByTestId('home-view').waitFor()
   await page.getByTestId('steps-jumps').click()
-  await page.getByTestId('play-view').waitFor()
-  await page.waitForTimeout(400)
+  await enterPlay(page)
   const motion = page.getByTestId('line-motion-label')
   if (await motion.count()) {
     const color = await motion.evaluate((el) => getComputedStyle(el).color)
-    await shot(page, `${name}-40-steps-jumps.png`)
     console.log(name, 'motion color', color, await motion.textContent())
-  } else {
-    await shot(page, `${name}-40-steps-jumps.png`)
   }
+  await shot(page, `${name}-40-steps-jumps.png`)
 
-  // Mic denied steps above fold
+  // Also deny on Steps & jumps — still must fit
   await page.evaluate(() => window.__choirSightDemo?.simulateMicDenied?.())
   await page.getByTestId('mic-denied').waitFor()
-  await page.getByTestId('mic-denied-steps').waitFor()
-  const stepsBox = await page.getByTestId('mic-denied-steps').boundingBox()
-  const vp = page.viewportSize()
-  if (stepsBox && vp && stepsBox.y > vp.height - 20) {
-    throw new Error(`${name}: mic denied steps below fold`)
-  }
-  await shot(page, `${name}-50-mic-denied.png`)
+  await assertDeniedFullyInView(page, `${name}-denied-lines`)
+  await shot(page, `${name}-51-mic-denied-lines.png`)
 
   await context.close()
 }
@@ -262,14 +358,12 @@ async function runDesktop(browser, name, progress) {
   }
   await page.getByTestId('home-view').waitFor({ timeout: 20_000 })
 
-  // Settings keyboard
   await page.getByTestId('open-settings-home').click()
   await page.getByTestId('settings-drawer').waitFor()
   await page.keyboard.press('Escape')
   await page.waitForSelector('[data-testid="settings-drawer"]', { state: 'detached', timeout: 5_000 })
   await shot(page, `${name}-60-settings-closed.png`)
 
-  // Help copy
   await page.getByTestId('open-help').click()
   await page.getByTestId('help-modal').waitFor()
   const helpText = (await page.getByTestId('help-modal').textContent()) || ''
@@ -278,19 +372,20 @@ async function runDesktop(browser, name, progress) {
   await page.getByRole('button', { name: /close help/i }).click()
   await page.waitForSelector('[data-testid="help-modal"]', { state: 'detached', timeout: 5_000 })
 
-  // Mic denied with steps
   await page.getByTestId('free-practice').click()
-  await page.getByTestId('play-view').waitFor()
+  await enterPlay(page)
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }))
   })
+  // click scrolls the button — reset afterward and wait for staff before shot
   await page.getByTestId('enable-mic').click()
   await page.getByTestId('mic-denied').waitFor({ timeout: 8_000 })
   await page.getByTestId('mic-denied-steps').waitFor()
+  await resetScroll(page)
+  await assertStaff(page, `${name}-70-denied`)
   await shot(page, `${name}-70-mic-denied.png`)
 
-  // Sample hymn on sheet
   await page.getByRole('button', { name: /^Home$/i }).click()
   await page.getByTestId('home-view').waitFor()
   await page.getByTestId('sing-from-score').click()
@@ -298,7 +393,6 @@ async function runDesktop(browser, name, progress) {
   await page.getByTestId('sheet-try-sample').waitFor()
   await shot(page, `${name}-80-sheet-sample.png`)
 
-  // Offline reload keeps home (not Welcome) when progress exists
   await page.evaluate(() => {
     localStorage.setItem(
       'choir-sight-progress-v1',

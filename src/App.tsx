@@ -64,7 +64,11 @@ export default function App() {
 
   useEffect(() => {
     viewRef.current = game.view
-    if (game.view === 'play') playEnteredAtRef.current = Date.now()
+    if (game.view === 'play') {
+      playEnteredAtRef.current = Date.now()
+      // First paint must stay unscrolled — never leave home scroll mid-HUD.
+      window.scrollTo(0, 0)
+    }
   }, [game.view])
 
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
@@ -87,11 +91,16 @@ export default function App() {
     }
     const next = trophyQueue.current.shift()
     if (!next) return
-    trophyShowing.current = true
     const def = achievementById(next)
-    const title = def?.title ?? 'Trophy'
+    // Never show the nonsense fallback "Trophy: Trophy".
+    if (!def?.title) {
+      pumpTrophyQueue()
+      return
+    }
+    trophyShowing.current = true
+    const title = def.title
     const compact = viewRef.current === 'play'
-    const flavour = !compact && def?.flavour ? ` — ${def.flavour}` : ''
+    const flavour = !compact && def.flavour ? ` — ${def.flavour}` : ''
     const id = `trophy-${next}-${Date.now()}`
     // Play-slot toasts stay one short line so Enable mic stays on-screen.
     const text = compact ? `Trophy: ${title}` : `Trophy unlocked: ${title}${flavour}`
@@ -205,9 +214,12 @@ export default function App() {
 
   // Playwright / capture: force a compact play-slot trophy (or skip defer).
   useEffect(() => {
-    const forceTrophy = (id = 'first_lock', opts?: { immediate?: boolean }) => {
+    const forceTrophy = (id = 'first-lock', opts?: { immediate?: boolean }) => {
       if (opts?.immediate) playEnteredAtRef.current = 0
-      enqueueTrophies([id])
+      // Prefer the requested id (skip ahead of mid-practice part-spot unlocks).
+      trophyQueue.current = trophyQueue.current.filter((x) => x !== id)
+      trophyQueue.current.unshift(id)
+      pumpTrophyQueue()
     }
     ;(window as Window & { __choirSightForceTrophy?: typeof forceTrophy }).__choirSightForceTrophy =
       forceTrophy
@@ -221,7 +233,7 @@ export default function App() {
       delete (window as Window & { __choirSightForceTrophy?: unknown }).__choirSightForceTrophy
       if (window.__choirSightDemo) delete window.__choirSightDemo.forceTrophy
     }
-  }, [enqueueTrophies, game.view])
+  }, [enqueueTrophies, pumpTrophyQueue, game.view])
 
   useEffect(() => {
     if (game.view === 'play' && game.run) {
@@ -946,15 +958,6 @@ export default function App() {
                     locked={practice.locked && !practice.octaveSlip}
                     micActive={practice.micPermission === 'granted' || practice.showMicPanel}
                   />
-                  {practice.octaveSlip && !practice.locked && (
-                    <div className="octave-guard" data-testid="octave-guard">
-                      {practice.coaching?.toLowerCase().includes('too high')
-                        ? 'Too high — drop an octave'
-                        : practice.coaching?.toLowerCase().includes('too low')
-                          ? 'Too low — raise an octave'
-                          : 'Wrong octave — raise or drop to the written note'}
-                    </div>
-                  )}
                 </>
               )}
             </div>
