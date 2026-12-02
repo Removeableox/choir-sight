@@ -30,6 +30,16 @@ function highlightColor(h: NoteHighlight): string | null {
 }
 
 /**
+ * Classic stem rule: at/above staff middle → stem down; below → stem up.
+ * Returns VexFlow Stem.UP (1) / Stem.DOWN (-1).
+ */
+export function stemDirectionForMidi(midi: number, clef: ClefId): 1 | -1 {
+  // Staff-middle sounding pitch per clef (bass D3, treble B4, octave-down treble B3).
+  const mid = clef === 'bass' ? 50 : clef === 'treble8vb' ? 59 : 71
+  return midi >= mid ? -1 : 1
+}
+
+/**
  * CSS width for the notation host:
  * - single: 55–65% of card (min ~420px on desktop, nearly full width on mobile)
  * - phrase: full width minus a little padding
@@ -104,10 +114,10 @@ export function StaffNotation({
     let cancelled = false
 
     void (async () => {
-      const { Accidental, Formatter, Renderer, Stave, StaveNote, Voice } = await import('vexflow')
+      const { Accidental, BarlineType, Formatter, Renderer, Stave, StaveNote } =
+        await import('vexflow')
       if (cancelled || !hostRef.current) return
 
-      const noteCount = Math.max(1, pitches.length)
       const cssW = staffCssWidth(availWidth, layout)
       const spacingPx = targetLineSpacing(availWidth)
       const scale = spacingPx / VF_LINE_SPACING
@@ -138,18 +148,25 @@ export function StaffNotation({
         stave.addClef(clefInfo.clef)
       }
       stave.addKeySignature(vexKeySignature(keyDef))
+      // Flash-card lines are not measures — suppress begin/end barlines.
+      stave.setBegBarType(BarlineType.NONE)
+      stave.setEndBarType(BarlineType.NONE)
       stave.setStyle({ strokeStyle: '#2a2a28', fillStyle: '#2a2a28' })
       stave.setContext(context).draw()
 
       if (pitches.length > 0) {
         const notes = pitches.map((p, i) => {
           const key = pitchToVexKey(p, clef, keyDef)
+          const stemDirection = stemDirectionForMidi(p.midi, clef)
           const note = new StaveNote({
             keys: [key],
             duration: 'q',
             clef: clefInfo.clef,
-            autoStem: true,
+            autoStem: false,
+            stemDirection,
           })
+          // Re-assert after construction — some VexFlow paths drop stems.
+          note.setStemDirection(stemDirection)
 
           const accidental = extractAccidental(key)
           if (accidental && needsPrintedAccidental(p, keyDef)) {
@@ -160,25 +177,14 @@ export function StaffNotation({
             highlights?.[i] ??
             (i === activeIndex ? 'active' : i < activeIndex ? 'locked' : 'none')
           const color = highlightColor(h)
-          if (color) {
-            note.setStyle({ fillStyle: color, strokeStyle: color })
-          } else {
-            note.setStyle({ fillStyle: '#1c1c1a', strokeStyle: '#1c1c1a' })
-          }
+          const ink = color ?? '#1c1c1a'
+          note.setStyle({ fillStyle: ink, strokeStyle: ink })
+          note.setStemStyle({ fillStyle: ink, strokeStyle: ink })
           return note
         })
 
-        const reserved =
-          layout === 'single' ? 92 : 90 + Math.min(24, keyDef.accidentals.length * 8)
-        const noteArea = Math.max(
-          layout === 'single' ? 80 : 180,
-          staveW - reserved,
-        )
-        const voice = new Voice({ numBeats: noteCount, beatValue: 4 })
-        voice.setStrict(false)
-        voice.addTickables(notes)
-        new Formatter().joinVoices([voice]).format([voice], noteArea)
-        voice.draw(context, stave)
+        // FormatAndDraw (no Voice) — avoids measure/barline artifacts on short cards.
+        Formatter.FormatAndDraw(context, stave, notes)
       }
 
       // Deterministic crop: fixed vertical band; full stave width horizontally.

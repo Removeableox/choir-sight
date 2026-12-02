@@ -853,20 +853,25 @@ body {
   background: #1c243f;
 }
 
-.line-lean-hint {
-  margin-left: 0.15rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--ink-dim);
-}
-
 .line-motion-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0;
   margin: 0 0 0.35rem;
   padding: 0 0.5rem;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--cyan);
+  /* Units wrap between motions only — never mid-word. */
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+.line-motion-bit {
+  white-space: nowrap;
 }
 
 .staff-meta {

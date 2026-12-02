@@ -373,9 +373,9 @@ export function StatsView({ progress, mastery, partId, onBack, onDrill }: StatsV
           <section className="panel-game stats-categories" data-testid="stats-categories">
             <div className="stats-section-head">
               <h2>Where time went</h2>
-              <p className="settings-hint">
-                Split by Daily Run, Campaign, Free Practice, Weak Spots, and Sing from a
-                score.
+              <p className="settings-hint" data-testid="stats-categories-hint">
+                Split by Daily Run, Campaign, Free Practice, Weak Spots, Sing from a
+                score, and Steps & jumps.
                 {stats.categories.some((c) => c.id === 'other' && c.ms > 0)
                   ? ' Earlier practice is time from before mode tracking.'
                   : ''}

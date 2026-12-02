@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   staffCssWidth,
   staffViewBoxVertical,
+  stemDirectionForMidi,
   targetLineSpacing,
   VF_LINE_SPACING,
   VF_LEDGER_ROOM,
@@ -38,5 +39,13 @@ describe('staff sizing helpers', () => {
     const cssW = 632
     const cssH = Math.round(a.vbH * (cssW / 420))
     expect(Math.round(b.vbH * (cssW / 420))).toBe(cssH)
+  })
+
+  it('picks stem up below staff middle and stem down at/above', () => {
+    expect(stemDirectionForMidi(43, 'bass')).toBe(1) // G2
+    expect(stemDirectionForMidi(50, 'bass')).toBe(-1) // D3 middle
+    expect(stemDirectionForMidi(55, 'bass')).toBe(-1) // G3
+    expect(stemDirectionForMidi(60, 'treble')).toBe(1) // C4
+    expect(stemDirectionForMidi(71, 'treble')).toBe(-1) // B4
   })
 })

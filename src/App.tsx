@@ -30,11 +30,7 @@ import { playPitchHint } from './lib/audio/synth'
 import { recordAttempt, weakSpotDrillMidis } from './lib/mastery/engine'
 import { PART_ORDER, VOICE_PARTS } from './lib/music/parts'
 import { pitchFromMidi } from './lib/music/pitch'
-import {
-  leanLabel,
-  motionLabel,
-  type MotionLean,
-} from './lib/music/singableLine'
+import { motionLabel, type MotionLean } from './lib/music/singableLine'
 import type { KeyId, ModeId, PartId } from './lib/music/types'
 import {
   distractorMidisAt,
@@ -288,13 +284,22 @@ export default function App() {
     }
     if (pendingAdvance.current) {
       pendingAdvance.current = false
-      if (practice.pauseAdvance) return
       // Sheet targets come from forcePool on cardIndex; avoiding the prior midi
       // would replace the written note with a random pitch in range.
-      // Lines rebuild from cardIndex (length grows) — skip nextCard avoid race.
-      if (game.run.mode === 'sheet' || game.run.mode === 'lines') {
+      if (game.run.mode === 'sheet') {
         return () => clearSheetMelodyTimer()
       }
+      // Lines: lineLength often stays 3 across early cards, so applyConfig alone
+      // does not rebuild. Always nextCard so the next short line loads — otherwise
+      // locks keep scoring the stuck final note (19 pips on an 8-card run).
+      if (game.run.mode === 'lines') {
+        const t = window.setTimeout(() => practice.nextCard(), 120)
+        return () => {
+          clearSheetMelodyTimer()
+          window.clearTimeout(t)
+        }
+      }
+      if (practice.pauseAdvance) return
       const t = window.setTimeout(() => practice.nextCard(), 280)
       return () => window.clearTimeout(t)
     }
@@ -697,12 +702,16 @@ export default function App() {
                     {label}
                   </button>
                 ))}
-                <span className="line-lean-hint">{leanLabel(practice.motionLean)}</span>
               </div>
             )}
             {lineMotionText && (
               <p className="line-motion-label" data-testid="line-motion-label">
-                {lineMotionText}
+                {lineMotionText.split(' · ').map((bit, i, arr) => (
+                  <span key={`${bit}-${i}`} className="line-motion-bit">
+                    {bit}
+                    {i < arr.length - 1 ? <span aria-hidden> · </span> : null}
+                  </span>
+                ))}
               </p>
             )}
             <StaffNotation

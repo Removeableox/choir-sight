@@ -116,8 +116,12 @@ export function ResultsView({
         </div>
 
         <div className="results-notes" data-testid="results-notes">
-          <p className="results-notes-label">
-            {isSheet ? `Each note · ${summary.results.length}` : isLines ? 'Each line' : 'Each note'}
+          <p className="results-notes-label" data-testid="results-notes-label">
+            {isSheet
+              ? `Each note · ${summary.results.length}`
+              : isLines
+                ? `Each card · ${summary.results.length}`
+                : 'Each note'}
           </p>
           <div className="pip-row big" data-testid="results-pips">
             {summary.results.map((r, i) => (
