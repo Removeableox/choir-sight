@@ -112,8 +112,17 @@ export function StaffNotation({
     const host = hostRef.current
     if (!host || availWidth < 40) return
     let cancelled = false
+    let fontRedrawTimer: number | null = null
+    let fontRetryUsed = false
 
-    void (async () => {
+    const paint = async () => {
+      // Bravura must be ready before measureText — otherwise notehead advance is
+      // ~31px, stem-up attaches at the far right, and stems look like detached
+      // ticks / mid-phrase barlines (Mixed first paint). Steps looked fine only
+      // because a later lean re-render happened after fonts loaded.
+      await ensureMusicFonts()
+      if (cancelled || !hostRef.current) return
+
       const { Accidental, BarlineType, Formatter, Renderer, Stave, StaveNote } =
         await import('vexflow')
       if (cancelled || !hostRef.current) return
@@ -165,7 +174,6 @@ export function StaffNotation({
             autoStem: false,
             stemDirection,
           })
-          // Re-assert after construction — some VexFlow paths drop stems.
           note.setStemDirection(stemDirection)
 
           const accidental = extractAccidental(key)
@@ -200,10 +208,21 @@ export function StaffNotation({
       host.dataset.viewBox = `${vbX} ${vbY} ${vbW} ${vbH}`
 
       finalizeSvg(host, vbX, vbY, vbW, vbH, cssW)
-    })()
+
+      // If fonts raced anyway, notehead hitboxes stay ~31px — redraw once ready.
+      if (noteheadMetricsLookBroken(host) && !cancelled && !fontRetryUsed) {
+        fontRetryUsed = true
+        fontRedrawTimer = window.setTimeout(() => {
+          void paint()
+        }, 160)
+      }
+    }
+
+    void paint()
 
     return () => {
       cancelled = true
+      if (fontRedrawTimer != null) window.clearTimeout(fontRedrawTimer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pitchKey/highlightKey/keySig stabilize array props
   }, [availWidth, pitchKey, clef, keySig, activeIndex, highlightKey, layout])
@@ -257,11 +276,35 @@ function finalizeSvg(
 }
 
 function extractAccidental(vexKey: string): string | null {
-  if (vexKey.includes('#')) return '#'
-  if (vexKey.includes('b')) return 'b'
+  // Match accidental after the letter only — plain "b/3" is B natural, not flat.
+  const body = vexKey.split('/')[0] ?? ''
+  if (body.includes('#')) return '#'
+  if (body.length > 1 && body.endsWith('b')) return 'b'
   return null
 }
 
 function needsPrintedAccidental(pitch: Pitch, key: KeyDefinition): boolean {
   return !key.scalePcs.includes(pitch.pitchClass)
+}
+
+/** Wait until Bravura can measure noteheads; otherwise stems attach to fallback widths. */
+async function ensureMusicFonts(): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return
+  try {
+    await Promise.all([
+      document.fonts.load('30pt Bravura'),
+      document.fonts.load('30pt Academico'),
+    ])
+    await document.fonts.ready
+  } catch {
+    // Draw with whatever is available; paint() may retry if metrics look broken.
+  }
+}
+
+/** Fallback glyph metrics make the notehead hitbox ~31px; real Bravura is ~12px. */
+function noteheadMetricsLookBroken(host: HTMLElement): boolean {
+  const rect = host.querySelector('.vf-stavenote rect')
+  if (!rect) return false
+  const w = Number(rect.getAttribute('width') || 0)
+  return w > 20
 }

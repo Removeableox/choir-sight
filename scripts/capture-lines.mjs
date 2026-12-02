@@ -195,10 +195,17 @@ try {
       throw new Error(`unexpected lean chips: ${leanTexts}`)
     }
 
+    // Wait for Bravura metrics — first paint without fonts detaches stems.
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('.vf-stavenote rect')
+      if (!rect) return false
+      return Number(rect.getAttribute('width') || 99) <= 20
+    }, { timeout: 8_000 })
+
     // Notation: every note stemmed & attached; no visible mid-phrase barline
     const notation = await page.evaluate(() => {
       const host = document.querySelector('[data-testid="staff-host"]')
-      if (!host) return { stems: 0, notes: 0, barlines: 0, gaps: [] }
+      if (!host) return { stems: 0, notes: 0, barlines: 0, gaps: [], rectWs: [], motion: '' }
       const noteEls = [...host.querySelectorAll('.vf-stavenote')]
       const gaps = noteEls.map((n) => {
         const stem = n.querySelector('.vf-stem path')
@@ -208,6 +215,9 @@ try {
         const hx = Number(head.getAttribute('x') || 0)
         return Math.abs(sx - hx)
       })
+      const rectWs = noteEls.map((n) =>
+        Number(n.querySelector('rect')?.getAttribute('width') || 0),
+      )
       const barlines = [...host.querySelectorAll('.vf-stavebarline')].filter((g) =>
         g.querySelector('rect, line, path'),
       ).length
@@ -216,6 +226,10 @@ try {
         notes: noteEls.length,
         barlines,
         gaps,
+        rectWs,
+        motion: (document.querySelector('[data-testid="line-motion-label"]')?.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim(),
       }
     })
     console.log('idle notation', notation)
@@ -226,9 +240,18 @@ try {
     if (notation.barlines > 0) {
       throw new Error(`stray barline(s) on short line: ${notation.barlines}`)
     }
-    // Stem sits on the notehead (UP ≈ glyph width ~30; DOWN ≈ 0). Reject far orphans.
-    if (notation.gaps.some((g) => g == null || g > 40)) {
+    // Real Bravura notehead hitbox is ~12px; fallback ~31px detaches stem-up.
+    if (notation.rectWs.some((w) => w > 20)) {
+      throw new Error(`notehead metrics still broken: rectWs=${JSON.stringify(notation.rectWs)}`)
+    }
+    // Stem sits on the notehead (UP ≈ 11; DOWN ≈ 0.75). Reject orphans (~30).
+    if (notation.gaps.some((g) => g == null || g > 16)) {
       throw new Error(`stem detached from notehead: gaps=${JSON.stringify(notation.gaps)}`)
+    }
+    // Mixed default should not open as only jumps.
+    const motionBits = notation.motion.split('·').map((s) => s.trim()).filter(Boolean)
+    if (motionBits.length >= 2 && motionBits.every((b) => /^Jump/i.test(b))) {
+      throw new Error(`Mixed idle is jump-only: ${notation.motion}`)
     }
 
     await shot(page, 'lines-02-idle-desktop.png')

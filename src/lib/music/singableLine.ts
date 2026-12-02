@@ -77,9 +77,10 @@ function leanWeight(semis: number, lean: MotionLean, prefer: Set<number>): numbe
     else if (semis >= 3) w += 3
     else w += 1
   } else {
-    if (isStep(semis)) w += 5
-    else if (semis <= 4) w += 3
-    else w += 2
+    // Mixed: mostly steps, occasional small leap — not a line of only jumps.
+    if (isStep(semis)) w += 7
+    else if (semis <= 4) w += 2
+    else w -= 1
   }
   if (prefer.has(semis)) w += 4
   return Math.max(0.05, w)
@@ -155,16 +156,20 @@ export function generateSingableLine(
   let afterLeap = false
   let leapDir = 0
   let jumpsPlaced = 0
+  // Mixed: at most one leap, chosen by scoring — never force a jump on beat 1.
   const jumpBudget =
     lean === 'jumps' ? Math.max(1, Math.ceil(length / 2)) : lean === 'steps' ? 0 : 1
 
   for (let i = 1; i < length; i++) {
     const from = phrase[i - 1]!
     const isLast = i === length - 1
+    // After a leap (or once Mixed has used its leap), hard-require a step.
+    const mustStep =
+      afterLeap ||
+      lean === 'steps' ||
+      (lean === 'mixed' && jumpsPlaced >= jumpBudget)
     const wantJump =
-      !afterLeap &&
-      jumpsPlaced < jumpBudget &&
-      (lean === 'jumps' || (lean === 'mixed' && i === Math.floor(length / 2)))
+      lean === 'jumps' && !afterLeap && jumpsPlaced < jumpBudget
 
     const candidates = pool
       .filter((m) => {
@@ -172,10 +177,11 @@ export function generateSingableLine(
         if (semis === 0) return false
         if (!allowed.has(semis) && !(partId === 'bass' && semis === 12)) return false
         if (lean === 'steps' && semis > 4) return false
+        if (mustStep && !isStep(semis)) return false
         if (wantJump && semis < 3) return false
-        if (!wantJump && lean === 'jumps' && !afterLeap && semis < 3 && jumpsPlaced < jumpBudget) {
-          // Still allow steps, but scoring will prefer leaps until budget met.
-        }
+        // Mixed: allow at most one leap, and keep it small (3–4) unless jumps lean.
+        if (lean === 'mixed' && semis >= 5) return false
+        if (lean === 'mixed' && jumpsPlaced >= jumpBudget && !isStep(semis)) return false
         return true
       })
       .map((m) => ({
@@ -207,9 +213,13 @@ export function generateSingableLine(
     }
     if (chosen == null) {
       const neighbors = pool
-        .filter((m) => m !== from)
+        .filter((m) => {
+          if (m === from) return false
+          if (!mustStep) return true
+          return isStep(Math.abs(m - from))
+        })
         .sort((a, b) => Math.abs(a - from) - Math.abs(b - from))
-      chosen = neighbors[0] ?? from
+      chosen = neighbors[0] ?? pool.find((m) => m !== from) ?? from
     }
 
     const semis = Math.abs(chosen - from)
@@ -224,27 +234,30 @@ export function generateSingableLine(
     phrase.push(chosen)
   }
 
-  // Prefer a stable ending.
+  // Prefer a stable ending. Prefer steps; allow a small 3–4 leap only if needed.
   const last = phrase[phrase.length - 1]!
   const lastDeg = scaleDegree(((last % 12) + 12) % 12, key)
   if (lastDeg == null || !isStable(lastDeg)) {
     const prev = phrase[phrase.length - 2]!
+    const rankEnd = (m: number) => {
+      const semis = Math.abs(m - prev)
+      let s = scoreCandidate(prev, m, key, partId, lean, true, afterLeap, leapDir, prefer, 0)
+      if (isStep(semis)) s += 8
+      else if (semis <= 4) s += 1
+      else s -= 6
+      return s
+    }
     const stableEnds = pool
       .filter((m) => {
         const d = scaleDegree(((m % 12) + 12) % 12, key)
         const semis = Math.abs(m - prev)
-        return (
-          d != null &&
-          isStable(d) &&
-          semis > 0 &&
-          (allowed.has(semis) || (partId === 'bass' && semis === 12))
-        )
+        if (d == null || !isStable(d) || semis === 0) return false
+        if (!(allowed.has(semis) || (partId === 'bass' && semis === 12))) return false
+        if (lean === 'mixed' && semis >= 5) return false
+        if (lean === 'steps' && semis > 4) return false
+        return true
       })
-      .sort(
-        (a, b) =>
-          scoreCandidate(prev, b, key, partId, lean, true, afterLeap, leapDir, prefer, 0) -
-          scoreCandidate(prev, a, key, partId, lean, true, afterLeap, leapDir, prefer, 0),
-      )
+      .sort((a, b) => rankEnd(b) - rankEnd(a))
     if (stableEnds.length) phrase[phrase.length - 1] = stableEnds[0]!
   }
 

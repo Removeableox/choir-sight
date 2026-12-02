@@ -60,6 +60,25 @@ describe('generateSingableLine', () => {
     expect(withJump).toBeGreaterThanOrEqual(24)
   })
 
+  it('mixed lean is mostly stepwise and never opens as jump-only', () => {
+    const rng = randomSeeded(21)
+    let steps = 0
+    let total = 0
+    let allJumpLines = 0
+    for (let i = 0; i < 50; i++) {
+      const line = generateSingableLine('bass', KEYS.C, { length: 3, lean: 'mixed', rng })
+      const motions = describeLineMotions(line).filter((m) => m.kind)
+      const jumpCount = motions.filter((m) => m.kind === 'jump').length
+      if (jumpCount === motions.length) allJumpLines += 1
+      for (const m of motions) {
+        total += 1
+        if (m.kind === 'step') steps += 1
+      }
+    }
+    expect(steps / total).toBeGreaterThan(0.55)
+    expect(allJumpLines).toBe(0)
+  })
+
   it('builds a plain-language motion label', () => {
     const line = generateSingableLine('bass', KEYS.C, {
       length: 3,
