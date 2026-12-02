@@ -9,6 +9,8 @@ const JUNK =
 function cleanLine(line: string): string {
   return line
     .replace(/[|{}[\]]/g, ' ')
+    // OCR often reads a serif capital O as © on hymn titles.
+    .replace(/^©\s*/, 'O ')
     .replace(/\s+/g, ' ')
     .trim()
 }
